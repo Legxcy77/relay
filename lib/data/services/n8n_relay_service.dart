@@ -18,13 +18,18 @@ class N8nRelayService {
     required String message,
     required String model,
     required String channelId,
+    String relayToken = '',
     List<Map<String, String>> history = const [],
   }) async {
     final uri = Uri.parse(webhookUrl.trim());
+    final headers = <String, String>{'Content-Type': 'application/json'};
+    if (relayToken.trim().isNotEmpty) {
+      headers['X-Relay-Token'] = relayToken.trim();
+    }
     final response = await _client
         .post(
           uri,
-          headers: {'Content-Type': 'application/json'},
+          headers: headers,
           body: jsonEncode({
             'message': message,
             'model': model,

@@ -742,26 +742,31 @@ class _ConnectionsTab extends ConsumerStatefulWidget {
 
 class _ConnectionsTabState extends ConsumerState<_ConnectionsTab> {
   late final TextEditingController _urlController;
+  late final TextEditingController _tokenController;
   String? _pingResult;
   bool _pinging = false;
 
   @override
   void initState() {
     super.initState();
-    _urlController = TextEditingController(
-      text: ref.read(relaySettingsProvider).n8nWebhookUrl,
-    );
+    final settings = ref.read(relaySettingsProvider);
+    _urlController = TextEditingController(text: settings.n8nWebhookUrl);
+    _tokenController = TextEditingController(text: settings.relayToken);
   }
 
   @override
   void dispose() {
     _urlController.dispose();
+    _tokenController.dispose();
     super.dispose();
   }
 
   Future<void> _saveAndPing() async {
     final current = ref.read(relaySettingsProvider);
-    final updated = current.copyWith(n8nWebhookUrl: _urlController.text.trim());
+    final updated = current.copyWith(
+      n8nWebhookUrl: _urlController.text.trim(),
+      relayToken: _tokenController.text.trim(),
+    );
     await ref.read(relaySettingsProvider.notifier).updateSettings(updated);
     setState(() {
       _pinging = true;
@@ -819,6 +824,26 @@ class _ConnectionsTabState extends ConsumerState<_ConnectionsTab> {
           controller: _urlController,
           style: AppTypography.bodyMedium.copyWith(color: AppColors.inkPrimary),
           decoration: InputDecoration(
+            filled: true,
+            fillColor: AppColors.surfaceElevated,
+            border: OutlineInputBorder(
+              borderRadius: BorderRadius.circular(8),
+              borderSide: const BorderSide(color: AppColors.border),
+            ),
+            enabledBorder: OutlineInputBorder(
+              borderRadius: BorderRadius.circular(8),
+              borderSide: const BorderSide(color: AppColors.border),
+            ),
+          ),
+        ),
+        const SizedBox(height: 16),
+        const Text('Relay Security Token (X-Relay-Token)', style: AppTypography.titleMedium),
+        const SizedBox(height: 8),
+        TextField(
+          controller: _tokenController,
+          style: AppTypography.labelMono.copyWith(color: AppColors.inkPrimary),
+          decoration: InputDecoration(
+            hintText: 'relay-sec-...',
             filled: true,
             fillColor: AppColors.surfaceElevated,
             border: OutlineInputBorder(

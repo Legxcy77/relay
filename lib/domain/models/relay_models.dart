@@ -144,25 +144,30 @@ class RelayTask {
 class RelaySettings {
   final String n8nWebhookUrl;
   final String ollamaModel;
+  final String relayToken;
 
   const RelaySettings({
     this.n8nWebhookUrl = 'http://127.0.0.1:5678/webhook/command-chat',
     this.ollamaModel = 'gemma3:4b',
+    this.relayToken = 'relay-sec-9f3a7c2e1b84',
   });
 
   RelaySettings copyWith({
     String? n8nWebhookUrl,
     String? ollamaModel,
+    String? relayToken,
   }) {
     return RelaySettings(
       n8nWebhookUrl: n8nWebhookUrl ?? this.n8nWebhookUrl,
       ollamaModel: ollamaModel ?? this.ollamaModel,
+      relayToken: relayToken ?? this.relayToken,
     );
   }
 
   Map<String, dynamic> toJson() => {
         'n8nWebhookUrl': n8nWebhookUrl,
         'ollamaModel': ollamaModel,
+        'relayToken': relayToken,
       };
 
   factory RelaySettings.fromJson(Map<String, dynamic> json) {
@@ -170,6 +175,7 @@ class RelaySettings {
       n8nWebhookUrl: json['n8nWebhookUrl'] as String? ??
           'http://127.0.0.1:5678/webhook/command-chat',
       ollamaModel: json['ollamaModel'] as String? ?? 'gemma3:4b',
+      relayToken: json['relayToken'] as String? ?? 'relay-sec-9f3a7c2e1b84',
     );
   }
 }

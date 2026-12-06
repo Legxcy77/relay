@@ -200,6 +200,7 @@ class RelayMessagesNotifier extends StateNotifier<List<RelayMessage>> {
         message: text,
         model: settings.ollamaModel,
         channelId: channelId,
+        relayToken: settings.relayToken,
         history: trimmedHistory,
       );
       final replyMsg = RelayMessage(
