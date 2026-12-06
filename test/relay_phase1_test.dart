@@ -26,7 +26,13 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('Relay'), findsOneWidget);
-    expect(find.text('⌘K'), findsOneWidget);
+    expect(find.text('⌘K'), findsNothing);
+
+    // Typing '/' opens the floating slash command palette
+    await tester.enterText(find.byType(TextField).first, '/');
+    await tester.pumpAndSettle();
+    expect(find.text('/cal'), findsOneWidget);
+    expect(find.text('/delnote'), findsOneWidget);
 
     // Create a local task via /task slash command
     await tester.enterText(find.byType(TextField).first, '/task ทดสอบระบบ Relay');
@@ -35,7 +41,11 @@ void main() {
 
     expect(find.textContaining('ทดสอบระบบ Relay'), findsWidgets);
 
-    // Switch to Tasks tab and verify the created task is listed
+    // Open swipe sidebar by tapping the Relay logo header and switch to Tasks view
+    await tester.tap(find.text('Relay').first);
+    await tester.pumpAndSettle();
+    expect(find.text('CHANNELS'), findsOneWidget);
+
     await tester.tap(find.text('งาน & โน้ต'));
     await tester.pumpAndSettle();
 

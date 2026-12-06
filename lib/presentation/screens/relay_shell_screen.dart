@@ -14,95 +14,8 @@ class RelayShellScreen extends ConsumerStatefulWidget {
 }
 
 class _RelayShellScreenState extends ConsumerState<RelayShellScreen> {
+  final GlobalKey<ScaffoldState> _scaffoldKey = GlobalKey<ScaffoldState>();
   int _tabIndex = 0;
-
-  void _openCommandSheet() {
-    showModalBottomSheet<void>(
-      context: context,
-      backgroundColor: AppColors.surfaceElevated,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(16)),
-        side: BorderSide(color: AppColors.border),
-      ),
-      builder: (sheetCtx) {
-        return SafeArea(
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(16, 14, 16, 20),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Row(
-                  children: [
-                    Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 8,
-                        vertical: 3,
-                      ),
-                      decoration: BoxDecoration(
-                        color: AppColors.surfaceSubtle,
-                        borderRadius: BorderRadius.circular(4),
-                        border: Border.all(color: AppColors.border),
-                      ),
-                      child: const Text('⌘K', style: AppTypography.labelMono),
-                    ),
-                    const SizedBox(width: 10),
-                    const Text(
-                      'คำสั่งลัด Relay',
-                      style: AppTypography.titleMedium,
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 14),
-                ...RelayChannel.defaults.map(
-                  (ch) => ListTile(
-                    dense: true,
-                    contentPadding: const EdgeInsets.symmetric(horizontal: 8),
-                    leading: const Icon(
-                      Icons.tag_rounded,
-                      size: 18,
-                      color: AppColors.accent,
-                    ),
-                    title: Text(
-                      '# ${ch.name}',
-                      style: AppTypography.bodyMedium
-                          .copyWith(color: AppColors.inkPrimary),
-                    ),
-                    subtitle: Text(ch.descriptionTh, style: AppTypography.bodySmall),
-                    onTap: () {
-                      ref.read(activeChannelProvider.notifier).state = ch.id;
-                      setState(() => _tabIndex = 0);
-                      Navigator.of(sheetCtx).pop();
-                    },
-                  ),
-                ),
-                const Divider(height: 18),
-                ListTile(
-                  dense: true,
-                  contentPadding: const EdgeInsets.symmetric(horizontal: 8),
-                  leading: const Icon(
-                    Icons.bolt_rounded,
-                    size: 18,
-                    color: AppColors.statusProgress,
-                  ),
-                  title: Text(
-                    'ดูโน้ตทั้งหมดใน n8n (/notes)',
-                    style: AppTypography.bodyMedium
-                        .copyWith(color: AppColors.inkPrimary),
-                  ),
-                  onTap: () {
-                    Navigator.of(sheetCtx).pop();
-                    setState(() => _tabIndex = 0);
-                    ref.read(relayMessagesProvider.notifier).sendMessage('/notes');
-                  },
-                ),
-              ],
-            ),
-          ),
-        );
-      },
-    );
-  }
 
   @override
   Widget build(BuildContext context) {
@@ -110,58 +23,50 @@ class _RelayShellScreenState extends ConsumerState<RelayShellScreen> {
     final settings = ref.watch(relaySettingsProvider);
 
     return Scaffold(
+      key: _scaffoldKey,
       backgroundColor: AppColors.background,
+      drawerEdgeDragWidth: 72,
+      drawer: _RelaySidebar(
+        activeTabIndex: _tabIndex,
+        activeChannelId: activeChannel,
+        onSelectTab: (index) {
+          setState(() => _tabIndex = index);
+          Navigator.of(context).pop();
+        },
+        onSelectChannel: (channelId) {
+          ref.read(activeChannelProvider.notifier).state = channelId;
+          setState(() => _tabIndex = 0);
+          Navigator.of(context).pop();
+        },
+      ),
       appBar: AppBar(
         backgroundColor: AppColors.background,
+        automaticallyImplyLeading: false,
         titleSpacing: 16,
-        title: Row(
-          children: [
-            Container(
-              width: 26,
-              height: 26,
-              padding: const EdgeInsets.all(1),
-              decoration: BoxDecoration(
-                borderRadius: BorderRadius.circular(7),
-                gradient: LinearGradient(
-                  begin: Alignment.topLeft,
-                  end: Alignment.bottomRight,
-                  colors: [
-                    AppColors.accent.withValues(alpha: 0.65),
-                    AppColors.border,
-                  ],
-                ),
-              ),
-              child: ClipRRect(
-                borderRadius: BorderRadius.circular(6),
-                child: Image.asset(
+        title: InkWell(
+          onTap: () => _scaffoldKey.currentState?.openDrawer(),
+          borderRadius: BorderRadius.circular(8),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(vertical: 4, horizontal: 2),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Image.asset(
                   'assets/images/relay_logo.png',
-                  fit: BoxFit.cover,
+                  width: 34,
+                  height: 34,
+                  fit: BoxFit.contain,
                 ),
-              ),
+                const SizedBox(width: 10),
+                const Text('Relay', style: AppTypography.headlineMedium),
+              ],
             ),
-            const SizedBox(width: 10),
-            const Text('Relay', style: AppTypography.headlineMedium),
-            const SizedBox(width: 10),
-            Container(
-              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-              decoration: BoxDecoration(
-                color: AppColors.surfaceElevated,
-                borderRadius: BorderRadius.circular(6),
-                border: Border.all(color: AppColors.border),
-              ),
-              child: Text(
-                '# $activeChannel',
-                style: AppTypography.labelMono.copyWith(
-                  color: AppColors.inkSecondary,
-                ),
-              ),
-            ),
-          ],
+          ),
         ),
         actions: [
           Container(
-            margin: const EdgeInsets.only(right: 8),
-            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+            margin: const EdgeInsets.only(right: 16),
+            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
             decoration: BoxDecoration(
               color: AppColors.surfaceElevated,
               borderRadius: BorderRadius.circular(999),
@@ -171,25 +76,11 @@ class _RelayShellScreenState extends ConsumerState<RelayShellScreen> {
               mainAxisSize: MainAxisSize.min,
               children: [
                 const Icon(Icons.circle, size: 7, color: AppColors.statusDone),
-                const SizedBox(width: 5),
+                const SizedBox(width: 6),
                 Text(settings.ollamaModel, style: AppTypography.labelMono),
               ],
             ),
           ),
-          IconButton(
-            tooltip: 'Command Palette',
-            onPressed: _openCommandSheet,
-            icon: Container(
-              padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 5),
-              decoration: BoxDecoration(
-                color: AppColors.surfaceElevated,
-                borderRadius: BorderRadius.circular(6),
-                border: Border.all(color: AppColors.border),
-              ),
-              child: const Text('⌘K', style: AppTypography.labelMono),
-            ),
-          ),
-          const SizedBox(width: 6),
         ],
       ),
       body: IndexedStack(
@@ -200,34 +91,206 @@ class _RelayShellScreenState extends ConsumerState<RelayShellScreen> {
           _ConnectionsTab(),
         ],
       ),
-      bottomNavigationBar: Container(
-        decoration: const BoxDecoration(
-          color: AppColors.background,
-          border: Border(top: BorderSide(color: AppColors.borderSubtle)),
-        ),
-        child: NavigationBar(
-          height: 64,
-          backgroundColor: AppColors.background,
-          indicatorColor: AppColors.accentSoft,
-          selectedIndex: _tabIndex,
-          onDestinationSelected: (i) => setState(() => _tabIndex = i),
-          destinations: const [
-            NavigationDestination(
-              icon: Icon(Icons.terminal_outlined),
-              selectedIcon: Icon(Icons.terminal_rounded, color: AppColors.accent),
+    );
+  }
+}
+
+class _RelaySidebar extends StatelessWidget {
+  const _RelaySidebar({
+    required this.activeTabIndex,
+    required this.activeChannelId,
+    required this.onSelectTab,
+    required this.onSelectChannel,
+  });
+
+  final int activeTabIndex;
+  final String activeChannelId;
+  final ValueChanged<int> onSelectTab;
+  final ValueChanged<String> onSelectChannel;
+
+  @override
+  Widget build(BuildContext context) {
+    return Drawer(
+      width: 280,
+      backgroundColor: const Color(0xFF0C0D10),
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.zero,
+        side: BorderSide(color: AppColors.borderSubtle),
+      ),
+      child: SafeArea(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(18, 14, 18, 14),
+              child: Row(
+                children: [
+                  Image.asset(
+                    'assets/images/relay_logo.png',
+                    width: 32,
+                    height: 32,
+                    fit: BoxFit.contain,
+                  ),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        const Text('Relay', style: AppTypography.headlineMedium),
+                        Text(
+                          'Personal AI Workspace',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: AppTypography.labelMono.copyWith(
+                            fontSize: 10,
+                            color: AppColors.inkDim,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            const Divider(height: 1),
+            const SizedBox(height: 14),
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 18),
+              child: Text(
+                'WORKSPACE',
+                style: AppTypography.labelMono.copyWith(
+                  fontSize: 10,
+                  letterSpacing: 1.1,
+                  color: AppColors.inkDim,
+                ),
+              ),
+            ),
+            const SizedBox(height: 6),
+            _SidebarNavItem(
+              icon: Icons.terminal_rounded,
               label: 'คำสั่ง',
+              selected: activeTabIndex == 0,
+              onTap: () => onSelectTab(0),
             ),
-            NavigationDestination(
-              icon: Icon(Icons.check_circle_outline),
-              selectedIcon: Icon(Icons.check_circle_rounded, color: AppColors.accent),
+            _SidebarNavItem(
+              icon: Icons.check_circle_outline_rounded,
               label: 'งาน & โน้ต',
+              selected: activeTabIndex == 1,
+              onTap: () => onSelectTab(1),
             ),
-            NavigationDestination(
-              icon: Icon(Icons.hub_outlined),
-              selectedIcon: Icon(Icons.hub_rounded, color: AppColors.accent),
+            _SidebarNavItem(
+              icon: Icons.hub_outlined,
               label: 'เชื่อมต่อ',
+              selected: activeTabIndex == 2,
+              onTap: () => onSelectTab(2),
+            ),
+            const SizedBox(height: 14),
+            const Divider(height: 1),
+            const SizedBox(height: 14),
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 18),
+              child: Text(
+                'CHANNELS',
+                style: AppTypography.labelMono.copyWith(
+                  fontSize: 10,
+                  letterSpacing: 1.1,
+                  color: AppColors.inkDim,
+                ),
+              ),
+            ),
+            const SizedBox(height: 6),
+            Expanded(
+              child: ListView(
+                padding: EdgeInsets.zero,
+                children: RelayChannel.defaults.map((ch) {
+                  final selected =
+                      activeTabIndex == 0 && ch.id == activeChannelId;
+                  return _SidebarNavItem(
+                    icon: Icons.tag_rounded,
+                    label: ch.name,
+                    subtitle: ch.descriptionTh,
+                    selected: selected,
+                    onTap: () => onSelectChannel(ch.id),
+                  );
+                }).toList(),
+              ),
             ),
           ],
+        ),
+      ),
+    );
+  }
+}
+
+class _SidebarNavItem extends StatelessWidget {
+  const _SidebarNavItem({
+    required this.icon,
+    required this.label,
+    required this.selected,
+    required this.onTap,
+    this.subtitle,
+  });
+
+  final IconData icon;
+  final String label;
+  final String? subtitle;
+  final bool selected;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 2),
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(8),
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 9),
+          decoration: BoxDecoration(
+            color: selected ? AppColors.accentSoft : Colors.transparent,
+            borderRadius: BorderRadius.circular(8),
+            border: Border.all(
+              color: selected
+                  ? AppColors.accent.withValues(alpha: 0.45)
+                  : Colors.transparent,
+              width: 0.8,
+            ),
+          ),
+          child: Row(
+            children: [
+              Icon(
+                icon,
+                size: 16,
+                color: selected ? AppColors.accent : AppColors.inkMuted,
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      label,
+                      style: AppTypography.bodyMedium.copyWith(
+                        fontSize: 13.5,
+                        fontWeight:
+                            selected ? FontWeight.w600 : FontWeight.w400,
+                        color: selected
+                            ? AppColors.inkPrimary
+                            : AppColors.inkSecondary,
+                      ),
+                    ),
+                    if (subtitle != null)
+                      Text(
+                        subtitle!,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: AppTypography.bodySmall.copyWith(fontSize: 11),
+                      ),
+                  ],
+                ),
+              ),
+            ],
+          ),
         ),
       ),
     );
@@ -241,13 +304,74 @@ class _CommandChatTab extends ConsumerStatefulWidget {
   ConsumerState<_CommandChatTab> createState() => _CommandChatTabState();
 }
 
+class _SlashSpec {
+  final String command;
+  final String description;
+  final IconData icon;
+  final bool immediate;
+
+  const _SlashSpec({
+    required this.command,
+    required this.description,
+    required this.icon,
+    this.immediate = false,
+  });
+
+  static const List<_SlashSpec> all = [
+    _SlashSpec(
+      command: '/cal',
+      description: 'บันทึก แก้ไข ลบ หรือเช็กตาราง Google Calendar',
+      icon: Icons.calendar_today_rounded,
+    ),
+    _SlashSpec(
+      command: '/task',
+      description: 'เพิ่มงานใหม่ลงบอร์ด งาน & โน้ต',
+      icon: Icons.check_circle_outline_rounded,
+    ),
+    _SlashSpec(
+      command: '/note',
+      description: 'จดโน้ตหรือรายจ่ายด่วนเก็บไว้ในระบบ',
+      icon: Icons.sticky_note_2_outlined,
+    ),
+    _SlashSpec(
+      command: '/notes',
+      description: 'ดูรายการโน้ตทั้งหมดที่บันทึกไว้',
+      icon: Icons.format_list_bulleted_rounded,
+      immediate: true,
+    ),
+    _SlashSpec(
+      command: '/delnote',
+      description: 'ลบโน้ตด้วยลำดับเลขหรือคำค้นหา',
+      icon: Icons.delete_outline_rounded,
+    ),
+  ];
+}
+
 class _CommandChatTabState extends ConsumerState<_CommandChatTab> {
   final TextEditingController _inputController = TextEditingController();
   final ScrollController _scrollController = ScrollController();
   int _lastMessageCount = 0;
+  String _slashQuery = '';
+
+  @override
+  void initState() {
+    super.initState();
+    _inputController.addListener(_onInputChanged);
+  }
+
+  void _onInputChanged() {
+    final text = _inputController.text;
+    final nextQuery = (text.startsWith('/') && !text.contains(' '))
+        ? text.toLowerCase()
+        : '';
+    if (nextQuery != _slashQuery) {
+      setState(() => _slashQuery = nextQuery);
+    }
+  }
 
   @override
   void dispose() {
+    _inputController.removeListener(_onInputChanged);
     _inputController.dispose();
     _scrollController.dispose();
     super.dispose();
@@ -271,8 +395,13 @@ class _CommandChatTabState extends ConsumerState<_CommandChatTab> {
     ref.read(relayMessagesProvider.notifier).sendMessage(text);
   }
 
-  void _insertPrefix(String prefix) {
-    _inputController.text = prefix;
+  void _applySlash(_SlashSpec spec) {
+    if (spec.immediate) {
+      _inputController.clear();
+      ref.read(relayMessagesProvider.notifier).sendMessage(spec.command);
+      return;
+    }
+    _inputController.text = '${spec.command} ';
     _inputController.selection = TextSelection.fromPosition(
       TextPosition(offset: _inputController.text.length),
     );
@@ -292,63 +421,27 @@ class _CommandChatTabState extends ConsumerState<_CommandChatTab> {
       _scrollToBottom();
     }
 
+    final matchingSlash = _slashQuery.isEmpty
+        ? const <_SlashSpec>[]
+        : _SlashSpec.all
+            .where((s) => s.command.startsWith(_slashQuery))
+            .toList();
+
     return Column(
       children: [
-        // Channel selector strip
-        SizedBox(
-          height: 44,
-          child: ListView.separated(
-            scrollDirection: Axis.horizontal,
-            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
-            itemCount: RelayChannel.defaults.length,
-            separatorBuilder: (_, __) => const SizedBox(width: 8),
-            itemBuilder: (context, index) {
-              final ch = RelayChannel.defaults[index];
-              final selected = ch.id == activeChannel;
-              return InkWell(
-                onTap: () =>
-                    ref.read(activeChannelProvider.notifier).state = ch.id,
-                borderRadius: BorderRadius.circular(6),
-                child: Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 10),
-                  alignment: Alignment.center,
-                  decoration: BoxDecoration(
-                    color: selected
-                        ? AppColors.accentSoft
-                        : AppColors.surfaceElevated,
-                    borderRadius: BorderRadius.circular(6),
-                    border: Border.all(
-                      color: selected ? AppColors.accent : AppColors.border,
-                    ),
-                  ),
-                  child: Text(
-                    '# ${ch.name}',
-                    style: AppTypography.labelMono.copyWith(
-                      color: selected
-                          ? AppColors.inkPrimary
-                          : AppColors.inkMuted,
-                    ),
-                  ),
-                ),
-              );
-            },
-          ),
-        ),
-        const Divider(height: 1),
-
         // Message Feed (Linear flat document rows)
         Expanded(
           child: messages.isEmpty
               ? Center(
                   child: Text(
-                    'ยังไม่มีข้อความใน # $activeChannel\nพิมพ์ข้อความหรือใช้ /task, /note ได้เลย',
+                    'ยังไม่มีข้อความใน # $activeChannel\nพิมพ์ข้อความหรือพิมพ์ / เพื่อดูคำสั่งได้เลย',
                     textAlign: TextAlign.center,
                     style: AppTypography.bodySmall,
                   ),
                 )
               : ListView.separated(
                   controller: _scrollController,
-                  padding: const EdgeInsets.fromLTRB(16, 16, 16, 16),
+                  padding: const EdgeInsets.fromLTRB(16, 12, 16, 16),
                   itemCount: messages.length,
                   separatorBuilder: (_, __) => const SizedBox(height: 12),
                   itemBuilder: (context, index) {
@@ -402,113 +495,147 @@ class _CommandChatTabState extends ConsumerState<_CommandChatTab> {
             ),
           ),
 
-        // Bottom Slash Command Composer (Linear 1px hairline gradient frame)
-        Container(
-          padding: const EdgeInsets.fromLTRB(14, 10, 14, 14),
-          decoration: const BoxDecoration(
-            color: AppColors.surface,
-            border: Border(top: BorderSide(color: AppColors.borderSubtle)),
+        // Floating Slash Command Palette when typing '/'
+        if (matchingSlash.isNotEmpty)
+          Container(
+            margin: const EdgeInsets.fromLTRB(14, 0, 14, 8),
+            padding: const EdgeInsets.all(1),
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(11),
+              gradient: LinearGradient(
+                begin: Alignment.topLeft,
+                end: Alignment.bottomRight,
+                colors: [
+                  AppColors.accent.withValues(alpha: 0.55),
+                  AppColors.border,
+                  AppColors.accent.withValues(alpha: 0.18),
+                ],
+              ),
+              boxShadow: [
+                BoxShadow(
+                  color: AppColors.accent.withValues(alpha: 0.12),
+                  blurRadius: 18,
+                  spreadRadius: -4,
+                  offset: const Offset(0, -2),
+                ),
+              ],
+            ),
+            child: Container(
+              padding: const EdgeInsets.symmetric(vertical: 6),
+              decoration: BoxDecoration(
+                color: const Color(0xFF131419),
+                borderRadius: BorderRadius.circular(10),
+              ),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: matchingSlash.map((spec) {
+                  return InkWell(
+                    onTap: () => _applySlash(spec),
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 12,
+                        vertical: 8,
+                      ),
+                      child: Row(
+                        children: [
+                          Icon(spec.icon, size: 15, color: AppColors.accent),
+                          const SizedBox(width: 10),
+                          SizedBox(
+                            width: 74,
+                            child: Text(
+                              spec.command,
+                              style: AppTypography.labelMono.copyWith(
+                                color: AppColors.inkPrimary,
+                                fontWeight: FontWeight.w600,
+                              ),
+                            ),
+                          ),
+                          Expanded(
+                            child: Text(
+                              spec.description,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: AppTypography.bodySmall.copyWith(
+                                fontSize: 12,
+                                color: AppColors.inkMuted,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  );
+                }).toList(),
+              ),
+            ),
           ),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              SizedBox(
-                height: 28,
-                child: ListView(
-                  scrollDirection: Axis.horizontal,
-                  children: [
-                    _SlashChip(
-                      label: '/cal',
-                      onTap: () => _insertPrefix('/cal '),
-                    ),
-                    const SizedBox(width: 6),
-                    _SlashChip(
-                      label: '/task',
-                      onTap: () => _insertPrefix('/task '),
-                    ),
-                    const SizedBox(width: 6),
-                    _SlashChip(
-                      label: '/note',
-                      onTap: () => _insertPrefix('/note '),
-                    ),
-                    const SizedBox(width: 6),
-                    _SlashChip(
-                      label: '/notes',
-                      onTap: () => ref
-                          .read(relayMessagesProvider.notifier)
-                          .sendMessage('/notes'),
-                    ),
-                    const SizedBox(width: 6),
-                    _SlashChip(
-                      label: '/delnote',
-                      onTap: () => _insertPrefix('/delnote '),
-                    ),
+
+        // Minimal Bottom Composer (Input + Send only)
+        SafeArea(
+          top: false,
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(14, 6, 14, 12),
+            child: Container(
+              padding: const EdgeInsets.all(1),
+              decoration: BoxDecoration(
+                borderRadius: BorderRadius.circular(11),
+                gradient: LinearGradient(
+                  begin: Alignment.topLeft,
+                  end: Alignment.bottomRight,
+                  colors: [
+                    AppColors.accent.withValues(alpha: 0.48),
+                    AppColors.border,
+                    AppColors.accent.withValues(alpha: 0.16),
                   ],
                 ),
+                boxShadow: [
+                  BoxShadow(
+                    color: AppColors.accent.withValues(alpha: 0.10),
+                    blurRadius: 16,
+                    spreadRadius: -4,
+                    offset: const Offset(0, 4),
+                  ),
+                ],
               ),
-              const SizedBox(height: 8),
-              Container(
-                padding: const EdgeInsets.all(1),
+              child: Container(
+                padding: const EdgeInsets.fromLTRB(12, 4, 6, 4),
                 decoration: BoxDecoration(
-                  borderRadius: BorderRadius.circular(11),
-                  gradient: LinearGradient(
-                    begin: Alignment.topLeft,
-                    end: Alignment.bottomRight,
-                    colors: [
-                      AppColors.accent.withValues(alpha: 0.48),
-                      AppColors.border,
-                      AppColors.accent.withValues(alpha: 0.16),
-                    ],
-                  ),
-                  boxShadow: [
-                    BoxShadow(
-                      color: AppColors.accent.withValues(alpha: 0.10),
-                      blurRadius: 16,
-                      spreadRadius: -4,
-                      offset: const Offset(0, 4),
+                  color: AppColors.surfaceElevated,
+                  borderRadius: BorderRadius.circular(10),
+                ),
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: TextField(
+                        controller: _inputController,
+                        style: AppTypography.bodyMedium.copyWith(
+                          color: AppColors.inkPrimary,
+                        ),
+                        decoration: const InputDecoration(
+                          hintText: 'พิมพ์คำสั่ง (พิมพ์ / เพื่อดูตัวเลือก) หรือถาม AI...',
+                          hintStyle: AppTypography.bodySmall,
+                          border: InputBorder.none,
+                          isDense: true,
+                        ),
+                        onSubmitted: (_) => _send(),
+                      ),
+                    ),
+                    IconButton(
+                      onPressed: isSending ? null : _send,
+                      style: IconButton.styleFrom(
+                        backgroundColor: AppColors.accent,
+                        foregroundColor: Colors.white,
+                        minimumSize: const Size(36, 36),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(8),
+                        ),
+                      ),
+                      icon: const Icon(Icons.arrow_upward_rounded, size: 18),
                     ),
                   ],
                 ),
-                child: Container(
-                  padding: const EdgeInsets.fromLTRB(12, 4, 6, 4),
-                  decoration: BoxDecoration(
-                    color: AppColors.surfaceElevated,
-                    borderRadius: BorderRadius.circular(10),
-                  ),
-                  child: Row(
-                    children: [
-                      Expanded(
-                        child: TextField(
-                          controller: _inputController,
-                          style: AppTypography.bodyMedium.copyWith(
-                            color: AppColors.inkPrimary,
-                          ),
-                          decoration: const InputDecoration(
-                            hintText: 'พิมพ์คำสั่ง หรือถาม AI...',
-                            hintStyle: AppTypography.bodySmall,
-                            border: InputBorder.none,
-                            isDense: true,
-                          ),
-                          onSubmitted: (_) => _send(),
-                        ),
-                      ),
-                      IconButton(
-                        onPressed: isSending ? null : _send,
-                        style: IconButton.styleFrom(
-                          backgroundColor: AppColors.accent,
-                          foregroundColor: Colors.white,
-                          minimumSize: const Size(36, 36),
-                          shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(8),
-                          ),
-                        ),
-                        icon: const Icon(Icons.arrow_upward_rounded, size: 18),
-                      ),
-                    ],
-                  ),
-                ),
               ),
-            ],
+            ),
           ),
         ),
       ],
