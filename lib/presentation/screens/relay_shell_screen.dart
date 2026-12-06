@@ -1024,15 +1024,102 @@ class _RelayMessageRow extends StatelessWidget {
   }
 }
 
-class _CommitDiffSheet extends StatelessWidget {
+class _CommitDiffSheet extends ConsumerStatefulWidget {
   const _CommitDiffSheet({required this.diff});
 
   final CommitDiffData diff;
 
   @override
+  ConsumerState<_CommitDiffSheet> createState() => _CommitDiffSheetState();
+}
+
+class _CommitDiffSheetState extends ConsumerState<_CommitDiffSheet> {
+  String? _aiResult;
+  String? _aiTitle;
+  bool _loadingAi = false;
+  bool _showCommentBox = false;
+  bool _sendingComment = false;
+  final TextEditingController _commentController = TextEditingController();
+
+  @override
+  void dispose() {
+    _commentController.dispose();
+    super.dispose();
+  }
+
+  Future<void> _runDiffAi(String mode, String title) async {
+    if (_loadingAi) return;
+    setState(() {
+      _loadingAi = true;
+      _aiTitle = title;
+      _aiResult = null;
+    });
+    try {
+      final settings = ref.read(relaySettingsProvider);
+      final out = await ref.read(n8nRelayServiceProvider).analyzeDiff(
+            webhookUrl: settings.n8nWebhookUrl,
+            mode: mode,
+            diff: widget.diff,
+            model: settings.ollamaModel,
+            relayToken: settings.relayToken,
+          );
+      if (!mounted) return;
+      setState(() => _aiResult = out);
+    } catch (e) {
+      if (!mounted) return;
+      setState(() => _aiResult = 'ไม่สามารถวิเคราะห์ Diff ได้: $e');
+    } finally {
+      if (mounted) setState(() => _loadingAi = false);
+    }
+  }
+
+  Future<void> _submitComment() async {
+    final text = _commentController.text.trim();
+    if (text.isEmpty || _sendingComment) return;
+    setState(() => _sendingComment = true);
+    try {
+      final settings = ref.read(relaySettingsProvider);
+      final reply = await ref.read(n8nRelayServiceProvider).commentCommit(
+            webhookUrl: settings.n8nWebhookUrl,
+            repo: widget.diff.repo,
+            sha: widget.diff.sha,
+            comment: text,
+            model: settings.ollamaModel,
+            relayToken: settings.relayToken,
+          );
+      if (!mounted) return;
+      _commentController.clear();
+      setState(() {
+        _showCommentBox = false;
+        _aiTitle = 'ผลคอมเมนต์ GitHub';
+        _aiResult = reply;
+      });
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('ส่งคอมเมนต์ไม่สำเร็จ: $e')),
+      );
+    } finally {
+      if (mounted) setState(() => _sendingComment = false);
+    }
+  }
+
+  void _addTask(String title) {
+    final activeChannel = ref.read(activeChannelProvider);
+    ref.read(relayTasksProvider.notifier).addTask(title, channelId: activeChannel);
+    ScaffoldMessenger.of(context).showSnackBar(
+      const SnackBar(
+        content: Text('เพิ่มเข้า "งาน & โน้ต" แล้ว'),
+        duration: Duration(seconds: 1),
+      ),
+    );
+  }
+
+  @override
   Widget build(BuildContext context) {
+    final diff = widget.diff;
     return DraggableScrollableSheet(
-      initialChildSize: 0.84,
+      initialChildSize: 0.86,
       minChildSize: 0.5,
       maxChildSize: 0.96,
       builder: (context, scrollController) {
@@ -1071,7 +1158,7 @@ class _CommitDiffSheet extends StatelessWidget {
                   ),
                 ),
                 Padding(
-                  padding: const EdgeInsets.fromLTRB(16, 4, 12, 12),
+                  padding: const EdgeInsets.fromLTRB(16, 4, 12, 10),
                   child: Row(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
@@ -1156,17 +1243,168 @@ class _CommitDiffSheet extends StatelessWidget {
                     ],
                   ),
                 ),
+                // 4 Linear Diff Action Buttons
+                SizedBox(
+                  height: 36,
+                  child: ListView(
+                    scrollDirection: Axis.horizontal,
+                    padding: const EdgeInsets.symmetric(horizontal: 16),
+                    children: [
+                      _DiffActionPill(
+                        icon: Icons.auto_awesome,
+                        label: 'AI รีวิว Diff',
+                        accented: true,
+                        onTap: () => _runDiffAi('diff_review', 'AI รีวิว Diff'),
+                      ),
+                      const SizedBox(width: 8),
+                      _DiffActionPill(
+                        icon: Icons.notes_rounded,
+                        label: 'Changelog',
+                        onTap: () =>
+                            _runDiffAi('diff_changelog', 'Changelog สรุปงาน'),
+                      ),
+                      const SizedBox(width: 8),
+                      _DiffActionPill(
+                        icon: Icons.check_circle_outline_rounded,
+                        label: '+ Task',
+                        onTap: () => _addTask(
+                            'ตรวจ Commit ${diff.shortSha}: ${diff.message}'),
+                      ),
+                      const SizedBox(width: 8),
+                      _DiffActionPill(
+                        icon: Icons.chat_bubble_outline_rounded,
+                        label: 'คอมเมนต์',
+                        onTap: () => setState(
+                            () => _showCommentBox = !_showCommentBox),
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(height: 10),
+                if (_showCommentBox)
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(14, 0, 14, 10),
+                    child: Container(
+                      padding: const EdgeInsets.fromLTRB(12, 4, 6, 4),
+                      decoration: BoxDecoration(
+                        color: AppColors.surfaceElevated,
+                        borderRadius: BorderRadius.circular(9),
+                        border: Border.all(
+                            color: AppColors.accent.withValues(alpha: 0.45)),
+                      ),
+                      child: Row(
+                        children: [
+                          Expanded(
+                            child: TextField(
+                              controller: _commentController,
+                              style: AppTypography.bodySmall.copyWith(
+                                  color: AppColors.inkPrimary, fontSize: 13),
+                              decoration: InputDecoration(
+                                hintText:
+                                    'คอมเมนต์ลง ${diff.shortSha} บน GitHub...',
+                                hintStyle: AppTypography.bodySmall,
+                                border: InputBorder.none,
+                                isDense: true,
+                              ),
+                              onSubmitted: (_) => _submitComment(),
+                            ),
+                          ),
+                          IconButton(
+                            onPressed:
+                                _sendingComment ? null : _submitComment,
+                            icon: _sendingComment
+                                ? const SizedBox(
+                                    width: 14,
+                                    height: 14,
+                                    child: CircularProgressIndicator(
+                                        strokeWidth: 1.5),
+                                  )
+                                : const Icon(Icons.send_rounded,
+                                    size: 16, color: AppColors.accent),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
                 const Divider(height: 1),
                 Expanded(
-                  child: ListView.separated(
+                  child: ListView(
                     controller: scrollController,
-                    padding: const EdgeInsets.fromLTRB(14, 14, 14, 24),
-                    itemCount: diff.files.length,
-                    separatorBuilder: (_, _) => const SizedBox(height: 12),
-                    itemBuilder: (context, idx) {
-                      final file = diff.files[idx];
-                      return _CommitFileDiffCard(file: file);
-                    },
+                    padding: const EdgeInsets.fromLTRB(14, 12, 14, 24),
+                    children: [
+                      if (_loadingAi)
+                        Container(
+                          margin: const EdgeInsets.only(bottom: 12),
+                          padding: const EdgeInsets.all(12),
+                          decoration: BoxDecoration(
+                            color: const Color(0xFF14151C),
+                            borderRadius: BorderRadius.circular(10),
+                            border: Border.all(
+                                color: AppColors.accent.withValues(alpha: 0.4)),
+                          ),
+                          child: Row(
+                            children: [
+                              const SizedBox(
+                                width: 14,
+                                height: 14,
+                                child: CircularProgressIndicator(
+                                    strokeWidth: 1.6, color: AppColors.accent),
+                              ),
+                              const SizedBox(width: 10),
+                              Text('กำลังวิเคราะห์ Diff ด้วย AI...',
+                                  style: AppTypography.labelMono),
+                            ],
+                          ),
+                        ),
+                      if (_aiResult != null)
+                        Container(
+                          margin: const EdgeInsets.only(bottom: 14),
+                          padding: const EdgeInsets.all(12),
+                          decoration: BoxDecoration(
+                            color: const Color(0xFF14151C),
+                            borderRadius: BorderRadius.circular(10),
+                            border: Border.all(
+                                color: AppColors.accent.withValues(alpha: 0.45)),
+                          ),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Row(
+                                children: [
+                                  Text(_aiTitle ?? 'ผลวิเคราะห์',
+                                      style: AppTypography.labelMono.copyWith(
+                                          color: AppColors.accent,
+                                          fontWeight: FontWeight.w600)),
+                                  const Spacer(),
+                                  InkWell(
+                                    onTap: () {
+                                      Clipboard.setData(
+                                          ClipboardData(text: _aiResult!));
+                                      ScaffoldMessenger.of(context)
+                                          .showSnackBar(const SnackBar(
+                                        content: Text('คัดลอกแล้ว'),
+                                        duration: Duration(seconds: 1),
+                                      ));
+                                    },
+                                    child: Text('คัดลอก',
+                                        style: AppTypography.labelMono),
+                                  ),
+                                ],
+                              ),
+                              const SizedBox(height: 8),
+                              _MarkdownRichText(text: _aiResult!),
+                            ],
+                          ),
+                        ),
+                      ...diff.files.map((file) => Padding(
+                            padding: const EdgeInsets.only(bottom: 12),
+                            child: _CommitFileDiffCard(
+                              file: file,
+                              onAddTask: () => _addTask(
+                                  'เช็กไฟล์ ${file.filename} (${diff.shortSha})'),
+                            ),
+                          )),
+                    ],
                   ),
                 ),
               ],
@@ -1178,10 +1416,62 @@ class _CommitDiffSheet extends StatelessWidget {
   }
 }
 
+class _DiffActionPill extends StatelessWidget {
+  const _DiffActionPill({
+    required this.icon,
+    required this.label,
+    required this.onTap,
+    this.accented = false,
+  });
+
+  final IconData icon;
+  final String label;
+  final VoidCallback onTap;
+  final bool accented;
+
+  @override
+  Widget build(BuildContext context) {
+    return InkWell(
+      onTap: onTap,
+      borderRadius: BorderRadius.circular(7),
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+        decoration: BoxDecoration(
+          color: accented ? AppColors.accentSoft : AppColors.surfaceElevated,
+          borderRadius: BorderRadius.circular(7),
+          border: Border.all(
+            color: accented
+                ? AppColors.accent.withValues(alpha: 0.5)
+                : AppColors.border,
+            width: 0.8,
+          ),
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(icon,
+                size: 13,
+                color: accented ? AppColors.accent : AppColors.inkSecondary),
+            const SizedBox(width: 6),
+            Text(
+              label,
+              style: AppTypography.labelMono.copyWith(
+                fontSize: 11,
+                color: AppColors.inkPrimary,
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
 class _CommitFileDiffCard extends StatelessWidget {
-  const _CommitFileDiffCard({required this.file});
+  const _CommitFileDiffCard({required this.file, this.onAddTask});
 
   final CommitFileDiff file;
+  final VoidCallback? onAddTask;
 
   @override
   Widget build(BuildContext context) {
@@ -1246,6 +1536,14 @@ class _CommitFileDiffCard extends StatelessWidget {
                       color: const Color(0xFFF87171),
                     ),
                   ),
+                  if (onAddTask != null) ...[
+                    const SizedBox(width: 8),
+                    InkWell(
+                      onTap: onAddTask,
+                      child: const Icon(Icons.add_task_rounded,
+                          size: 14, color: AppColors.inkMuted),
+                    ),
+                  ],
                 ],
               ),
             ),

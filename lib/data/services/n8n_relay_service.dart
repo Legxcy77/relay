@@ -63,11 +63,11 @@ class N8nRelayService {
     return N8nRelayResult(reply: response.body);
   }
 
-  Future<String> rewriteCommand({
+  Future<Map<String, dynamic>> _postJson({
     required String webhookUrl,
-    required String draft,
-    required String model,
+    required Map<String, dynamic> payload,
     String relayToken = '',
+    Duration timeout = const Duration(seconds: 45),
   }) async {
     final uri = Uri.parse(webhookUrl.trim());
     final headers = <String, String>{'Content-Type': 'application/json'};
@@ -75,25 +75,74 @@ class N8nRelayService {
       headers['X-Relay-Token'] = relayToken.trim();
     }
     final response = await _client
-        .post(
-          uri,
-          headers: headers,
-          body: jsonEncode({
-            'mode': 'rewrite',
-            'message': draft,
-            'model': model,
-          }),
-        )
-        .timeout(const Duration(seconds: 30));
-
+        .post(uri, headers: headers, body: jsonEncode(payload))
+        .timeout(timeout);
     if (response.statusCode < 200 || response.statusCode >= 300) {
       throw Exception('n8n ตอบกลับสถานะ ${response.statusCode}');
     }
     final decoded = jsonDecode(response.body);
-    if (decoded is Map<String, dynamic> && decoded['reply'] is String) {
-      return (decoded['reply'] as String).trim();
-    }
-    return draft;
+    return decoded is Map<String, dynamic>
+        ? decoded
+        : <String, dynamic>{'reply': response.body};
+  }
+
+  Future<String> rewriteCommand({
+    required String webhookUrl,
+    required String draft,
+    required String model,
+    String relayToken = '',
+  }) async {
+    final decoded = await _postJson(
+      webhookUrl: webhookUrl,
+      relayToken: relayToken,
+      timeout: const Duration(seconds: 30),
+      payload: {'mode': 'rewrite', 'message': draft, 'model': model},
+    );
+    return (decoded['reply'] as String? ?? draft).trim();
+  }
+
+  Future<String> analyzeDiff({
+    required String webhookUrl,
+    required String mode, // 'diff_review' | 'diff_changelog'
+    required CommitDiffData diff,
+    required String model,
+    String relayToken = '',
+  }) async {
+    final patchSummary = diff.files
+        .map((f) => 'File: ${f.filename} (${f.status}, +${f.additions}/-${f.deletions})\n${f.patch}')
+        .join('\n\n');
+    final prompt =
+        'Repo: ${diff.repo}\nCommit: ${diff.shortSha} - ${diff.message}\n\n$patchSummary';
+    final decoded = await _postJson(
+      webhookUrl: webhookUrl,
+      relayToken: relayToken,
+      timeout: const Duration(seconds: 50),
+      payload: {'mode': mode, 'message': prompt, 'model': model},
+    );
+    return (decoded['reply'] as String? ?? '').trim();
+  }
+
+  Future<String> commentCommit({
+    required String webhookUrl,
+    required String repo,
+    required String sha,
+    required String comment,
+    required String model,
+    String relayToken = '',
+  }) async {
+    final decoded = await _postJson(
+      webhookUrl: webhookUrl,
+      relayToken: relayToken,
+      timeout: const Duration(seconds: 30),
+      payload: {
+        'mode': 'commit_comment',
+        'repo': repo,
+        'sha': sha,
+        'message': comment,
+        'model': model,
+      },
+    );
+    return (decoded['reply'] as String? ?? '').trim();
   }
 
   Future<bool> pingWebhookBase(String webhookUrl) async {
