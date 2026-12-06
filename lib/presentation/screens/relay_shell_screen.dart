@@ -383,6 +383,11 @@ class _CommandChatTabState extends ConsumerState<_CommandChatTab> {
               Row(
                 children: [
                   _SlashChip(
+                    label: '/cal',
+                    onTap: () => _insertPrefix('/cal '),
+                  ),
+                  const SizedBox(width: 6),
+                  _SlashChip(
                     label: '/task',
                     onTap: () => _insertPrefix('/task '),
                   ),
