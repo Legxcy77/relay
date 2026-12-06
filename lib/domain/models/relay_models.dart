@@ -1,6 +1,102 @@
 import 'package:flutter/material.dart';
 import '../../core/theme/app_colors.dart';
 
+enum RelayTaskPriority {
+  urgent(labelTh: 'ด่วนมาก', shortLabel: 'Urgent', color: AppColors.statusAlert, icon: Icons.priority_high_rounded),
+  high(labelTh: 'สูง', shortLabel: 'High', color: AppColors.statusProgress, icon: Icons.signal_cellular_alt_rounded),
+  medium(labelTh: 'กลาง', shortLabel: 'Med', color: AppColors.accent, icon: Icons.signal_cellular_alt_2_bar_rounded),
+  low(labelTh: 'ต่ำ', shortLabel: 'Low', color: AppColors.inkMuted, icon: Icons.signal_cellular_alt_1_bar_rounded);
+
+  const RelayTaskPriority({
+    required this.labelTh,
+    required this.shortLabel,
+    required this.color,
+    required this.icon,
+  });
+
+  final String labelTh;
+  final String shortLabel;
+  final Color color;
+  final IconData icon;
+}
+
+class GitHubBoardIssue {
+  final int number;
+  final String title;
+  final List<String> labels;
+
+  const GitHubBoardIssue({
+    required this.number,
+    required this.title,
+    this.labels = const [],
+  });
+
+  factory GitHubBoardIssue.fromJson(Map<String, dynamic> json) {
+    final rawLabels = json['labels'];
+    return GitHubBoardIssue(
+      number: (json['number'] as num?)?.toInt() ?? 0,
+      title: json['title'] as String? ?? '',
+      labels: rawLabels is List
+          ? rawLabels.map((e) => e.toString()).toList()
+          : const [],
+    );
+  }
+}
+
+class GitHubBoardCommit {
+  final String sha;
+  final String fullSha;
+  final String message;
+
+  const GitHubBoardCommit({
+    required this.sha,
+    required this.fullSha,
+    required this.message,
+  });
+
+  factory GitHubBoardCommit.fromJson(Map<String, dynamic> json) {
+    return GitHubBoardCommit(
+      sha: json['sha'] as String? ?? '',
+      fullSha: json['fullSha'] as String? ?? '',
+      message: json['message'] as String? ?? '',
+    );
+  }
+}
+
+class GitHubBoardData {
+  final String repo;
+  final List<GitHubBoardIssue> issues;
+  final List<GitHubBoardCommit> commits;
+
+  const GitHubBoardData({
+    required this.repo,
+    required this.issues,
+    required this.commits,
+  });
+
+  factory GitHubBoardData.fromJson(Map<String, dynamic> json) {
+    final rawIssues = json['issues'];
+    final rawCommits = json['commits'];
+    return GitHubBoardData(
+      repo: json['repo'] as String? ?? 'Legxcy77/relay',
+      issues: rawIssues is List
+          ? rawIssues
+              .whereType<Map>()
+              .map((e) =>
+                  GitHubBoardIssue.fromJson(Map<String, dynamic>.from(e)))
+              .toList()
+          : const [],
+      commits: rawCommits is List
+          ? rawCommits
+              .whereType<Map>()
+              .map((e) =>
+                  GitHubBoardCommit.fromJson(Map<String, dynamic>.from(e)))
+              .toList()
+          : const [],
+    );
+  }
+}
+
 enum RelayTaskStatus {
   todo(labelTh: 'รอดำเนินการ', color: AppColors.statusTodo, icon: Icons.radio_button_unchecked),
   inProgress(labelTh: 'กำลังทำ', color: AppColors.statusProgress, icon: Icons.timelapse_rounded),
@@ -193,6 +289,8 @@ class RelayTask {
   final String title;
   final String channelId;
   final RelayTaskStatus status;
+  final RelayTaskPriority priority;
+  final List<String> tags;
   final DateTime createdAt;
 
   const RelayTask({
@@ -200,11 +298,15 @@ class RelayTask {
     required this.title,
     required this.channelId,
     required this.status,
+    this.priority = RelayTaskPriority.medium,
+    this.tags = const [],
     required this.createdAt,
   });
 
   RelayTask copyWith({
     RelayTaskStatus? status,
+    RelayTaskPriority? priority,
+    List<String>? tags,
     String? title,
   }) {
     return RelayTask(
@@ -212,6 +314,8 @@ class RelayTask {
       title: title ?? this.title,
       channelId: channelId,
       status: status ?? this.status,
+      priority: priority ?? this.priority,
+      tags: tags ?? this.tags,
       createdAt: createdAt,
     );
   }
@@ -221,10 +325,13 @@ class RelayTask {
         'title': title,
         'channelId': channelId,
         'status': status.name,
+        'priority': priority.name,
+        'tags': tags,
         'createdAt': createdAt.toIso8601String(),
       };
 
   factory RelayTask.fromJson(Map<String, dynamic> json) {
+    final rawTags = json['tags'];
     return RelayTask(
       id: json['id'] as String,
       title: json['title'] as String? ?? '',
@@ -233,6 +340,13 @@ class RelayTask {
         (s) => s.name == json['status'],
         orElse: () => RelayTaskStatus.todo,
       ),
+      priority: RelayTaskPriority.values.firstWhere(
+        (p) => p.name == json['priority'],
+        orElse: () => RelayTaskPriority.medium,
+      ),
+      tags: rawTags is List
+          ? rawTags.map((e) => e.toString()).toList()
+          : const [],
       createdAt: DateTime.tryParse(json['createdAt'] as String? ?? '') ??
           DateTime.now(),
     );

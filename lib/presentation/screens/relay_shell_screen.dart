@@ -1767,100 +1767,616 @@ class _SlashChip extends StatelessWidget {
   }
 }
 
-class _IssuesBoardTab extends ConsumerWidget {
+class _IssuesBoardTab extends ConsumerStatefulWidget {
   const _IssuesBoardTab();
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final tasks = ref.watch(relayTasksProvider);
+  ConsumerState<_IssuesBoardTab> createState() => _IssuesBoardTabState();
+}
+
+class _IssuesBoardTabState extends ConsumerState<_IssuesBoardTab> {
+  String _searchQuery = '';
+  RelayTaskStatus? _statusFilter;
+  bool _priorityHighOnly = false;
+  bool _syncingGitHub = false;
+  GitHubBoardData? _githubBoard;
+  final TextEditingController _searchController = TextEditingController();
+
+  @override
+  void dispose() {
+    _searchController.dispose();
+    super.dispose();
+  }
+
+  Future<void> _syncGitHub() async {
+    if (_syncingGitHub) return;
+    setState(() => _syncingGitHub = true);
+    try {
+      final settings = ref.read(relaySettingsProvider);
+      final data = await ref.read(n8nRelayServiceProvider).fetchGitHubBoard(
+            webhookUrl: settings.n8nWebhookUrl,
+            model: settings.ollamaModel,
+            relayToken: settings.relayToken,
+          );
+      if (!mounted) return;
+      setState(() => _githubBoard = data);
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('ซิงก์ GitHub ไม่สำเร็จ: $e')),
+      );
+    } finally {
+      if (mounted) setState(() => _syncingGitHub = false);
+    }
+  }
+
+  void _openTaskDetail(RelayTask task) {
+    showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: Colors.transparent,
+      builder: (_) => _TaskDetailSheet(task: task),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final allTasks = ref.watch(relayTasksProvider);
+    final q = _searchQuery.trim().toLowerCase();
+    final tasks = allTasks.where((t) {
+      if (_statusFilter != null && t.status != _statusFilter) return false;
+      if (_priorityHighOnly &&
+          t.priority != RelayTaskPriority.urgent &&
+          t.priority != RelayTaskPriority.high) {
+        return false;
+      }
+      if (q.isNotEmpty) {
+        final inTitle = t.title.toLowerCase().contains(q);
+        final inId = t.id.toLowerCase().contains(q);
+        final inTags = t.tags.any((tag) => tag.toLowerCase().contains(q));
+        if (!inTitle && !inId && !inTags) return false;
+      }
+      return true;
+    }).toList();
 
     return ListView(
       padding: const EdgeInsets.all(16),
       children: [
         Row(
           children: [
-            const Text('งาน & โน้ตของคุณ', style: AppTypography.headlineMedium),
+            const Text('Linear Issues Board',
+                style: AppTypography.headlineMedium),
             const Spacer(),
-            Text(
-              '${tasks.length} รายการ',
-              style: AppTypography.labelMono,
+            InkWell(
+              onTap: _syncingGitHub ? null : _syncGitHub,
+              borderRadius: BorderRadius.circular(7),
+              child: Container(
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                decoration: BoxDecoration(
+                  color: AppColors.surfaceElevated,
+                  borderRadius: BorderRadius.circular(7),
+                  border: Border.all(color: AppColors.border),
+                ),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    if (_syncingGitHub)
+                      const SizedBox(
+                        width: 12,
+                        height: 12,
+                        child: CircularProgressIndicator(
+                            strokeWidth: 1.5, color: AppColors.accent),
+                      )
+                    else
+                      const Icon(Icons.sync_rounded,
+                          size: 13, color: AppColors.accent),
+                    const SizedBox(width: 6),
+                    Text('Sync GitHub',
+                        style: AppTypography.labelMono.copyWith(
+                            fontSize: 11, color: AppColors.inkPrimary)),
+                  ],
+                ),
+              ),
             ),
           ],
         ),
         const SizedBox(height: 4),
-        const Text(
-          'แตะที่จุดสถานะด้านหน้าเพื่อสลับ Todo → กำลังทำ → เสร็จแล้ว',
+        Text(
+          '${tasks.length} / ${allTasks.length} งาน — แตะที่งานเพื่อแก้ Priority / Tags',
           style: AppTypography.bodySmall,
+        ),
+        const SizedBox(height: 12),
+        Container(
+          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 2),
+          decoration: BoxDecoration(
+            color: AppColors.surfaceElevated,
+            borderRadius: BorderRadius.circular(8),
+            border: Border.all(color: AppColors.borderSubtle),
+          ),
+          child: Row(
+            children: [
+              const Icon(Icons.search_rounded,
+                  size: 16, color: AppColors.inkMuted),
+              const SizedBox(width: 8),
+              Expanded(
+                child: TextField(
+                  controller: _searchController,
+                  onChanged: (v) => setState(() => _searchQuery = v),
+                  style: AppTypography.bodySmall
+                      .copyWith(color: AppColors.inkPrimary, fontSize: 13),
+                  decoration: const InputDecoration(
+                    hintText: 'ค้นหางาน, รหัส REL-, หรือ #tag...',
+                    hintStyle: AppTypography.bodySmall,
+                    border: InputBorder.none,
+                    isDense: true,
+                  ),
+                ),
+              ),
+              if (_searchQuery.isNotEmpty)
+                InkWell(
+                  onTap: () {
+                    _searchController.clear();
+                    setState(() => _searchQuery = '');
+                  },
+                  child: const Icon(Icons.close_rounded,
+                      size: 15, color: AppColors.inkMuted),
+                ),
+            ],
+          ),
+        ),
+        const SizedBox(height: 10),
+        SizedBox(
+          height: 30,
+          child: ListView(
+            scrollDirection: Axis.horizontal,
+            children: [
+              _FilterChipPill(
+                label: 'ทั้งหมด',
+                selected: _statusFilter == null && !_priorityHighOnly,
+                onTap: () => setState(() {
+                  _statusFilter = null;
+                  _priorityHighOnly = false;
+                }),
+              ),
+              const SizedBox(width: 6),
+              _FilterChipPill(
+                label: 'ด่วน/สูง',
+                selected: _priorityHighOnly,
+                onTap: () =>
+                    setState(() => _priorityHighOnly = !_priorityHighOnly),
+              ),
+              const SizedBox(width: 6),
+              ...RelayTaskStatus.values.map((st) => Padding(
+                    padding: const EdgeInsets.only(right: 6),
+                    child: _FilterChipPill(
+                      label: st.labelTh,
+                      selected: _statusFilter == st,
+                      onTap: () => setState(() =>
+                          _statusFilter = _statusFilter == st ? null : st),
+                    ),
+                  )),
+            ],
+          ),
         ),
         const SizedBox(height: 14),
         if (tasks.isEmpty)
           const Center(
             child: Padding(
-              padding: EdgeInsets.all(32),
-              child: Text('ยังไม่มีงาน ลองพิมพ์ /task ในแท็บคำสั่ง'),
+              padding: EdgeInsets.all(28),
+              child: Text('ไม่พบงานที่ตรงกับตัวกรอง ลองพิมพ์ /task ในแชท'),
             ),
           )
         else
           ...tasks.map(
-            (task) => Container(
-              margin: const EdgeInsets.only(bottom: 8),
-              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 11),
-              decoration: BoxDecoration(
-                color: AppColors.surfaceElevated,
-                borderRadius: BorderRadius.circular(8),
-                border: Border.all(color: AppColors.border),
-              ),
-              child: Row(
-                children: [
-                  InkWell(
-                    onTap: () => ref
-                        .read(relayTasksProvider.notifier)
-                        .cycleStatus(task.id),
-                    borderRadius: BorderRadius.circular(12),
-                    child: Padding(
-                      padding: const EdgeInsets.all(4),
-                      child: Icon(
-                        task.status.icon,
-                        size: 18,
-                        color: task.status.color,
+            (task) => InkWell(
+              onTap: () => _openTaskDetail(task),
+              borderRadius: BorderRadius.circular(9),
+              child: Container(
+                margin: const EdgeInsets.only(bottom: 8),
+                padding: const EdgeInsets.all(1),
+                decoration: BoxDecoration(
+                  borderRadius: BorderRadius.circular(9),
+                  gradient: LinearGradient(
+                    begin: Alignment.topLeft,
+                    end: Alignment.bottomRight,
+                    colors: [
+                      task.priority == RelayTaskPriority.urgent
+                          ? AppColors.statusAlert.withValues(alpha: 0.45)
+                          : AppColors.border,
+                      AppColors.borderSubtle,
+                    ],
+                  ),
+                ),
+                child: Container(
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 11, vertical: 10),
+                  decoration: BoxDecoration(
+                    color: AppColors.surfaceElevated,
+                    borderRadius: BorderRadius.circular(8),
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Row(
+                        children: [
+                          Icon(task.priority.icon,
+                              size: 14, color: task.priority.color),
+                          const SizedBox(width: 6),
+                          InkWell(
+                            onTap: () => ref
+                                .read(relayTasksProvider.notifier)
+                                .cycleStatus(task.id),
+                            borderRadius: BorderRadius.circular(12),
+                            child: Padding(
+                              padding: const EdgeInsets.all(3),
+                              child: Icon(
+                                task.status.icon,
+                                size: 17,
+                                color: task.status.color,
+                              ),
+                            ),
+                          ),
+                          const SizedBox(width: 6),
+                          Text(task.id, style: AppTypography.labelMono),
+                          const SizedBox(width: 8),
+                          Expanded(
+                            child: Text(
+                              task.title,
+                              style: AppTypography.bodyMedium.copyWith(
+                                fontSize: 13.5,
+                                color: task.status == RelayTaskStatus.done
+                                    ? AppColors.inkMuted
+                                    : AppColors.inkPrimary,
+                                decoration: task.status == RelayTaskStatus.done
+                                    ? TextDecoration.lineThrough
+                                    : null,
+                              ),
+                            ),
+                          ),
+                        ],
                       ),
-                    ),
+                      if (task.tags.isNotEmpty || task.channelId != 'general')
+                        Padding(
+                          padding: const EdgeInsets.only(left: 46, top: 6),
+                          child: Wrap(
+                            spacing: 6,
+                            runSpacing: 4,
+                            children: [
+                              ...task.tags.map((tag) => Container(
+                                    padding: const EdgeInsets.symmetric(
+                                        horizontal: 6, vertical: 2),
+                                    decoration: BoxDecoration(
+                                      color: AppColors.accentSoft,
+                                      borderRadius: BorderRadius.circular(4),
+                                      border: Border.all(
+                                        color: AppColors.accent
+                                            .withValues(alpha: 0.35),
+                                        width: 0.7,
+                                      ),
+                                    ),
+                                    child: Text(
+                                      '#$tag',
+                                      style: AppTypography.labelMono.copyWith(
+                                          fontSize: 9.5,
+                                          color: AppColors.inkSecondary),
+                                    ),
+                                  )),
+                              Container(
+                                padding: const EdgeInsets.symmetric(
+                                    horizontal: 6, vertical: 2),
+                                decoration: BoxDecoration(
+                                  color: AppColors.surfaceSubtle,
+                                  borderRadius: BorderRadius.circular(4),
+                                  border: Border.all(
+                                      color: AppColors.borderSubtle,
+                                      width: 0.7),
+                                ),
+                                child: Text(
+                                  task.channelId,
+                                  style: AppTypography.labelMono
+                                      .copyWith(fontSize: 9.5),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                    ],
                   ),
-                  const SizedBox(width: 8),
-                  Text(task.id, style: AppTypography.labelMono),
-                  const SizedBox(width: 10),
-                  Expanded(
-                    child: Text(
-                      task.title,
-                      style: AppTypography.bodyMedium.copyWith(
-                        color: task.status == RelayTaskStatus.done
-                            ? AppColors.inkMuted
-                            : AppColors.inkPrimary,
-                        decoration: task.status == RelayTaskStatus.done
-                            ? TextDecoration.lineThrough
-                            : null,
-                      ),
-                    ),
-                  ),
-                  const SizedBox(width: 8),
-                  Container(
-                    padding:
-                        const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
-                    decoration: BoxDecoration(
-                      color: AppColors.surfaceSubtle,
-                      borderRadius: BorderRadius.circular(4),
-                      border: Border.all(color: AppColors.border),
-                    ),
-                    child: Text(
-                      task.channelId,
-                      style: AppTypography.labelMono.copyWith(fontSize: 10),
-                    ),
-                  ),
-                ],
+                ),
               ),
             ),
           ),
+        if (_githubBoard != null) ...[
+          const SizedBox(height: 18),
+          const Divider(height: 1),
+          const SizedBox(height: 14),
+          Row(
+            children: [
+              const Icon(Icons.code_rounded,
+                  size: 16, color: AppColors.inkSecondary),
+              const SizedBox(width: 8),
+              Text(
+                'GitHub: ${_githubBoard!.repo}',
+                style: AppTypography.titleMedium.copyWith(fontSize: 13.5),
+              ),
+            ],
+          ),
+          const SizedBox(height: 10),
+          if (_githubBoard!.issues.isEmpty)
+            Text('ไม่มี Open Issues ใน ${_githubBoard!.repo}',
+                style: AppTypography.bodySmall)
+          else
+            ..._githubBoard!.issues.map((iss) => Container(
+                  margin: const EdgeInsets.only(bottom: 6),
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 11, vertical: 9),
+                  decoration: BoxDecoration(
+                    color: const Color(0xFF121318),
+                    borderRadius: BorderRadius.circular(8),
+                    border: Border.all(color: AppColors.borderSubtle),
+                  ),
+                  child: Row(
+                    children: [
+                      Text('#${iss.number}',
+                          style: AppTypography.labelMono
+                              .copyWith(color: AppColors.statusDone)),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: Text(iss.title,
+                            style: AppTypography.bodySmall
+                                .copyWith(color: AppColors.inkPrimary)),
+                      ),
+                      InkWell(
+                        onTap: () {
+                          ref.read(relayTasksProvider.notifier).addTask(
+                                '[high] GH#${iss.number}: ${iss.title}',
+                                tags: const ['github'],
+                              );
+                          ScaffoldMessenger.of(context).showSnackBar(
+                            const SnackBar(
+                              content: Text('นำเข้าเป็น Task แล้ว'),
+                              duration: Duration(seconds: 1),
+                            ),
+                          );
+                        },
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(
+                              horizontal: 7, vertical: 3),
+                          decoration: BoxDecoration(
+                            color: AppColors.accentSoft,
+                            borderRadius: BorderRadius.circular(4),
+                          ),
+                          child: Text('+ Task',
+                              style: AppTypography.labelMono.copyWith(
+                                  fontSize: 10, color: AppColors.inkPrimary)),
+                        ),
+                      ),
+                    ],
+                  ),
+                )),
+          if (_githubBoard!.commits.isNotEmpty) ...[
+            const SizedBox(height: 10),
+            Text('Commits ล่าสุด', style: AppTypography.labelMono),
+            const SizedBox(height: 6),
+            ..._githubBoard!.commits.map((c) => Padding(
+                  padding: const EdgeInsets.only(bottom: 4),
+                  child: Row(
+                    children: [
+                      Text(c.sha,
+                          style: AppTypography.labelMono
+                              .copyWith(color: AppColors.accent)),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: Text(
+                          c.message,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: AppTypography.bodySmall,
+                        ),
+                      ),
+                    ],
+                  ),
+                )),
+          ],
+        ],
       ],
+    );
+  }
+}
+
+class _FilterChipPill extends StatelessWidget {
+  const _FilterChipPill({
+    required this.label,
+    required this.selected,
+    required this.onTap,
+  });
+
+  final String label;
+  final bool selected;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return InkWell(
+      onTap: onTap,
+      borderRadius: BorderRadius.circular(99),
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+        alignment: Alignment.center,
+        decoration: BoxDecoration(
+          color: selected ? AppColors.accentSoft : AppColors.surfaceElevated,
+          borderRadius: BorderRadius.circular(99),
+          border: Border.all(
+            color: selected ? AppColors.accent : AppColors.borderSubtle,
+            width: 0.8,
+          ),
+        ),
+        child: Text(
+          label,
+          style: AppTypography.labelMono.copyWith(
+            fontSize: 10.5,
+            color: selected ? AppColors.inkPrimary : AppColors.inkMuted,
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _TaskDetailSheet extends ConsumerStatefulWidget {
+  const _TaskDetailSheet({required this.task});
+
+  final RelayTask task;
+
+  @override
+  ConsumerState<_TaskDetailSheet> createState() => _TaskDetailSheetState();
+}
+
+class _TaskDetailSheetState extends ConsumerState<_TaskDetailSheet> {
+  late TextEditingController _titleController;
+  late RelayTaskStatus _status;
+  late RelayTaskPriority _priority;
+  late List<String> _tags;
+
+  static const _presetTags = ['feat', 'bug', 'ui', 'ops', 'n8n'];
+
+  @override
+  void initState() {
+    super.initState();
+    _titleController = TextEditingController(text: widget.task.title);
+    _status = widget.task.status;
+    _priority = widget.task.priority;
+    _tags = [...widget.task.tags];
+  }
+
+  @override
+  void dispose() {
+    _titleController.dispose();
+    super.dispose();
+  }
+
+  Future<void> _save() async {
+    final updated = widget.task.copyWith(
+      title: _titleController.text.trim().isEmpty
+          ? widget.task.title
+          : _titleController.text.trim(),
+      status: _status,
+      priority: _priority,
+      tags: _tags,
+    );
+    await ref.read(relayTasksProvider.notifier).updateTask(updated);
+    if (mounted) Navigator.of(context).pop();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: EdgeInsets.fromLTRB(
+          16, 14, 16, MediaQuery.of(context).viewInsets.bottom + 20),
+      decoration: const BoxDecoration(
+        color: Color(0xFF101116),
+        borderRadius: BorderRadius.vertical(top: Radius.circular(16)),
+        border: Border(top: BorderSide(color: AppColors.border)),
+      ),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Text(widget.task.id,
+                  style: AppTypography.labelMono
+                      .copyWith(color: AppColors.accent)),
+              const Spacer(),
+              IconButton(
+                tooltip: 'ลบงานนี้',
+                onPressed: () async {
+                  await ref
+                      .read(relayTasksProvider.notifier)
+                      .deleteTask(widget.task.id);
+                  if (context.mounted) Navigator.of(context).pop();
+                },
+                icon: const Icon(Icons.delete_outline_rounded,
+                    size: 19, color: AppColors.statusAlert),
+              ),
+            ],
+          ),
+          TextField(
+            controller: _titleController,
+            style: AppTypography.titleMedium.copyWith(color: AppColors.inkPrimary),
+            decoration: const InputDecoration(
+              border: InputBorder.none,
+              hintText: 'ชื่องาน...',
+            ),
+          ),
+          const SizedBox(height: 10),
+          Text('สถานะ', style: AppTypography.labelMono),
+          const SizedBox(height: 6),
+          Wrap(
+            spacing: 6,
+            children: RelayTaskStatus.values
+                .map((s) => ChoiceChip(
+                      selected: _status == s,
+                      selectedColor: AppColors.accentSoft,
+                      backgroundColor: AppColors.surfaceElevated,
+                      label: Text(s.labelTh, style: AppTypography.labelMono),
+                      onSelected: (_) => setState(() => _status = s),
+                    ))
+                .toList(),
+          ),
+          const SizedBox(height: 10),
+          Text('Priority', style: AppTypography.labelMono),
+          const SizedBox(height: 6),
+          Wrap(
+            spacing: 6,
+            children: RelayTaskPriority.values
+                .map((p) => ChoiceChip(
+                      selected: _priority == p,
+                      selectedColor: p.color.withValues(alpha: 0.2),
+                      backgroundColor: AppColors.surfaceElevated,
+                      avatar: Icon(p.icon, size: 13, color: p.color),
+                      label: Text(p.shortLabel, style: AppTypography.labelMono),
+                      onSelected: (_) => setState(() => _priority = p),
+                    ))
+                .toList(),
+          ),
+          const SizedBox(height: 10),
+          Text('Tags', style: AppTypography.labelMono),
+          const SizedBox(height: 6),
+          Wrap(
+            spacing: 6,
+            children: _presetTags.map((tag) {
+              final has = _tags.contains(tag);
+              return FilterChip(
+                selected: has,
+                selectedColor: AppColors.accentSoft,
+                backgroundColor: AppColors.surfaceElevated,
+                label: Text('#$tag', style: AppTypography.labelMono),
+                onSelected: (v) => setState(() {
+                  if (v) {
+                    _tags = [..._tags, tag];
+                  } else {
+                    _tags = _tags.where((t) => t != tag).toList();
+                  }
+                }),
+              );
+            }).toList(),
+          ),
+          const SizedBox(height: 14),
+          SizedBox(
+            width: double.infinity,
+            child: FilledButton(
+              onPressed: _save,
+              style: FilledButton.styleFrom(
+                backgroundColor: AppColors.accent,
+                foregroundColor: Colors.white,
+              ),
+              child: const Text('บันทึกการเปลี่ยนแปลง'),
+            ),
+          ),
+        ],
+      ),
     );
   }
 }

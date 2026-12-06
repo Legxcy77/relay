@@ -45,8 +45,9 @@ void main() {
     expect(find.text('/cal'), findsOneWidget);
     expect(find.byIcon(Icons.auto_awesome), findsWidgets);
 
-    // Create a local task via /task slash command
-    await tester.enterText(find.byType(TextField).first, '/task ทดสอบระบบ Relay');
+    // Create a local task with [high] priority and #ui tag via /task
+    await tester.enterText(
+        find.byType(TextField).first, '/task [high] ทดสอบระบบ Relay #ui');
     await tester.tap(find.byIcon(Icons.arrow_upward_rounded));
     await tester.pumpAndSettle();
 
@@ -61,6 +62,9 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('ทดสอบระบบ Relay'), findsOneWidget);
+    expect(find.text('#ui'), findsWidgets);
+    expect(find.text('Sync GitHub'), findsOneWidget);
+    expect(find.byIcon(RelayTaskPriority.high.icon), findsWidgets);
 
     // Cycle task status from todo -> inProgress
     await tester.tap(find.byIcon(RelayTaskStatus.todo.icon).first);

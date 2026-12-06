@@ -61,6 +61,8 @@ class RelayTasksNotifier extends StateNotifier<List<RelayTask>> {
             title: 'เชื่อม Tailscale เพื่อสั่ง n8n จากนอกบ้าน',
             channelId: 'general',
             status: RelayTaskStatus.todo,
+            priority: RelayTaskPriority.high,
+            tags: const ['ops'],
             createdAt: DateTime.now(),
           ),
           RelayTask(
@@ -68,6 +70,8 @@ class RelayTasksNotifier extends StateNotifier<List<RelayTask>> {
             title: 'เพิ่มรูปอาหารในหน้า Detail ของ MidnightChef',
             channelId: 'midnight-chef',
             status: RelayTaskStatus.inProgress,
+            priority: RelayTaskPriority.medium,
+            tags: const ['feat', 'ui'],
             createdAt: DateTime.now(),
           ),
         ];
@@ -75,13 +79,46 @@ class RelayTasksNotifier extends StateNotifier<List<RelayTask>> {
     } catch (_) {}
   }
 
-  Future<RelayTask> addTask(String title, {String channelId = 'general'}) async {
+  Future<RelayTask> addTask(
+    String rawTitle, {
+    String channelId = 'general',
+    RelayTaskPriority? priority,
+    List<String>? tags,
+  }) async {
+    var cleanTitle = rawTitle.trim();
+    var parsedPriority = priority ?? RelayTaskPriority.medium;
+
+    final priMatch =
+        RegExp(r'\[(urgent|high|medium|med|low)\]', caseSensitive: false)
+            .firstMatch(cleanTitle);
+    if (priMatch != null) {
+      final p = priMatch.group(1)!.toLowerCase();
+      parsedPriority = switch (p) {
+        'urgent' => RelayTaskPriority.urgent,
+        'high' => RelayTaskPriority.high,
+        'low' => RelayTaskPriority.low,
+        _ => RelayTaskPriority.medium,
+      };
+      cleanTitle = cleanTitle.replaceFirst(priMatch.group(0)!, '').trim();
+    }
+
+    final parsedTags = <String>[...?tags];
+    final tagMatches = RegExp(r'#([a-zA-Z0-9_-]+)').allMatches(cleanTitle);
+    for (final m in tagMatches) {
+      final t = m.group(1)!.toLowerCase();
+      if (!parsedTags.contains(t)) parsedTags.add(t);
+    }
+    cleanTitle =
+        cleanTitle.replaceAll(RegExp(r'#([a-zA-Z0-9_-]+)'), '').trim();
+
     final nextNum = state.length + 1;
     final task = RelayTask(
       id: 'REL-$nextNum',
-      title: title.trim(),
+      title: cleanTitle.isEmpty ? rawTitle.trim() : cleanTitle,
       channelId: channelId,
       status: RelayTaskStatus.todo,
+      priority: parsedPriority,
+      tags: parsedTags,
       createdAt: DateTime.now(),
     );
     state = [task, ...state];
@@ -94,6 +131,19 @@ class RelayTasksNotifier extends StateNotifier<List<RelayTask>> {
       for (final t in state)
         if (t.id == taskId) t.copyWith(status: t.status.next) else t,
     ];
+    await _storage.saveTasks(state);
+  }
+
+  Future<void> updateTask(RelayTask updated) async {
+    state = [
+      for (final t in state)
+        if (t.id == updated.id) updated else t,
+    ];
+    await _storage.saveTasks(state);
+  }
+
+  Future<void> deleteTask(String taskId) async {
+    state = state.where((t) => t.id != taskId).toList();
     await _storage.saveTasks(state);
   }
 }

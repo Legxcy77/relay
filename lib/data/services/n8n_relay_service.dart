@@ -122,6 +122,26 @@ class N8nRelayService {
     return (decoded['reply'] as String? ?? '').trim();
   }
 
+  Future<GitHubBoardData> fetchGitHubBoard({
+    required String webhookUrl,
+    String repo = 'Legxcy77/relay',
+    String model = 'gemma3:4b',
+    String relayToken = '',
+  }) async {
+    final decoded = await _postJson(
+      webhookUrl: webhookUrl,
+      relayToken: relayToken,
+      timeout: const Duration(seconds: 25),
+      payload: {
+        'mode': 'github_board',
+        'repo': repo,
+        'message': 'board',
+        'model': model,
+      },
+    );
+    return GitHubBoardData.fromJson(decoded);
+  }
+
   Future<String> commentCommit({
     required String webhookUrl,
     required String repo,
