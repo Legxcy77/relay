@@ -1,11 +1,17 @@
 import 'dart:convert';
 import 'package:http/http.dart' as http;
+import '../../domain/models/relay_models.dart';
 
 class N8nRelayResult {
   final String reply;
   final String? action;
+  final CommitDiffData? diffData;
 
-  const N8nRelayResult({required this.reply, this.action});
+  const N8nRelayResult({
+    required this.reply,
+    this.action,
+    this.diffData,
+  });
 }
 
 class N8nRelayService {
@@ -45,9 +51,13 @@ class N8nRelayService {
 
     final decoded = jsonDecode(response.body);
     if (decoded is Map<String, dynamic>) {
+      final rawDiff = decoded['diffData'];
       return N8nRelayResult(
         reply: (decoded['reply'] as String?) ?? response.body,
         action: decoded['action'] as String?,
+        diffData: rawDiff is Map
+            ? CommitDiffData.fromJson(Map<String, dynamic>.from(rawDiff))
+            : null,
       );
     }
     return N8nRelayResult(reply: response.body);

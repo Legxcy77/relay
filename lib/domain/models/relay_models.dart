@@ -44,6 +44,97 @@ class RelayChannel {
 
 enum RelaySender { user, assistant, system }
 
+class CommitFileDiff {
+  final String filename;
+  final String status;
+  final int additions;
+  final int deletions;
+  final String patch;
+
+  const CommitFileDiff({
+    required this.filename,
+    required this.status,
+    required this.additions,
+    required this.deletions,
+    required this.patch,
+  });
+
+  Map<String, dynamic> toJson() => {
+        'filename': filename,
+        'status': status,
+        'additions': additions,
+        'deletions': deletions,
+        'patch': patch,
+      };
+
+  factory CommitFileDiff.fromJson(Map<String, dynamic> json) {
+    return CommitFileDiff(
+      filename: json['filename'] as String? ?? '',
+      status: json['status'] as String? ?? 'modified',
+      additions: (json['additions'] as num?)?.toInt() ?? 0,
+      deletions: (json['deletions'] as num?)?.toInt() ?? 0,
+      patch: json['patch'] as String? ?? '',
+    );
+  }
+}
+
+class CommitDiffData {
+  final String repo;
+  final String sha;
+  final String shortSha;
+  final String message;
+  final String author;
+  final String dateLabel;
+  final int additions;
+  final int deletions;
+  final List<CommitFileDiff> files;
+
+  const CommitDiffData({
+    required this.repo,
+    required this.sha,
+    required this.shortSha,
+    required this.message,
+    required this.author,
+    required this.dateLabel,
+    required this.additions,
+    required this.deletions,
+    required this.files,
+  });
+
+  Map<String, dynamic> toJson() => {
+        'repo': repo,
+        'sha': sha,
+        'shortSha': shortSha,
+        'message': message,
+        'author': author,
+        'dateLabel': dateLabel,
+        'additions': additions,
+        'deletions': deletions,
+        'files': files.map((f) => f.toJson()).toList(),
+      };
+
+  factory CommitDiffData.fromJson(Map<String, dynamic> json) {
+    final rawFiles = json['files'];
+    final parsedFiles = rawFiles is List
+        ? rawFiles
+            .whereType<Map>()
+            .map((e) => CommitFileDiff.fromJson(Map<String, dynamic>.from(e)))
+            .toList()
+        : const <CommitFileDiff>[];
+    return CommitDiffData(
+      repo: json['repo'] as String? ?? '',
+      sha: json['sha'] as String? ?? '',
+      shortSha: json['shortSha'] as String? ?? '',
+      message: json['message'] as String? ?? '',
+      author: json['author'] as String? ?? '',
+      dateLabel: json['dateLabel'] as String? ?? '',
+      additions: (json['additions'] as num?)?.toInt() ?? 0,
+      deletions: (json['deletions'] as num?)?.toInt() ?? 0,
+      files: parsedFiles,
+    );
+  }
+}
+
 class RelayMessage {
   final String id;
   final String channelId;
@@ -52,6 +143,7 @@ class RelayMessage {
   final DateTime createdAt;
   final String? actionTag;
   final String? linkedTaskId;
+  final CommitDiffData? diffData;
 
   const RelayMessage({
     required this.id,
@@ -61,6 +153,7 @@ class RelayMessage {
     required this.createdAt,
     this.actionTag,
     this.linkedTaskId,
+    this.diffData,
   });
 
   Map<String, dynamic> toJson() => {
@@ -71,9 +164,11 @@ class RelayMessage {
         'createdAt': createdAt.toIso8601String(),
         'actionTag': actionTag,
         'linkedTaskId': linkedTaskId,
+        if (diffData != null) 'diffData': diffData!.toJson(),
       };
 
   factory RelayMessage.fromJson(Map<String, dynamic> json) {
+    final rawDiff = json['diffData'];
     return RelayMessage(
       id: json['id'] as String,
       channelId: json['channelId'] as String? ?? 'general',
@@ -86,6 +181,9 @@ class RelayMessage {
           DateTime.now(),
       actionTag: json['actionTag'] as String?,
       linkedTaskId: json['linkedTaskId'] as String?,
+      diffData: rawDiff is Map
+          ? CommitDiffData.fromJson(Map<String, dynamic>.from(rawDiff))
+          : null,
     );
   }
 }

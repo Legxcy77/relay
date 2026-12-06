@@ -210,6 +210,7 @@ class RelayMessagesNotifier extends StateNotifier<List<RelayMessage>> {
         text: result.reply,
         createdAt: DateTime.now(),
         actionTag: result.action ?? settings.ollamaModel,
+        diffData: result.diffData,
       );
       state = [...state, replyMsg];
       await _storage.saveMessages(state);

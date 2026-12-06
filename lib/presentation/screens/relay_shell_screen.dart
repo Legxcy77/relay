@@ -908,6 +908,47 @@ class _RelayMessageRow extends StatelessWidget {
                   Row(
                     mainAxisAlignment: MainAxisAlignment.end,
                     children: [
+                      if (message.diffData != null) ...[
+                        InkWell(
+                          onTap: () => showModalBottomSheet<void>(
+                            context: context,
+                            isScrollControlled: true,
+                            backgroundColor: Colors.transparent,
+                            builder: (_) =>
+                                _CommitDiffSheet(diff: message.diffData!),
+                          ),
+                          borderRadius: BorderRadius.circular(5),
+                          child: Container(
+                            padding: const EdgeInsets.symmetric(
+                                horizontal: 8, vertical: 4),
+                            decoration: BoxDecoration(
+                              color: AppColors.statusDoneBg,
+                              borderRadius: BorderRadius.circular(5),
+                              border: Border.all(
+                                color:
+                                    AppColors.statusDone.withValues(alpha: 0.45),
+                                width: 0.8,
+                              ),
+                            ),
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                const Icon(Icons.difference_outlined,
+                                    size: 11, color: AppColors.statusDone),
+                                const SizedBox(width: 4),
+                                Text(
+                                  'ดู Diff (${message.diffData!.files.length})',
+                                  style: AppTypography.labelMono.copyWith(
+                                    fontSize: 10,
+                                    color: AppColors.statusDone,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
+                        const SizedBox(width: 6),
+                      ],
                       InkWell(
                         onTap: () {
                           Clipboard.setData(ClipboardData(text: message.text));
@@ -983,6 +1024,290 @@ class _RelayMessageRow extends StatelessWidget {
   }
 }
 
+class _CommitDiffSheet extends StatelessWidget {
+  const _CommitDiffSheet({required this.diff});
+
+  final CommitDiffData diff;
+
+  @override
+  Widget build(BuildContext context) {
+    return DraggableScrollableSheet(
+      initialChildSize: 0.84,
+      minChildSize: 0.5,
+      maxChildSize: 0.96,
+      builder: (context, scrollController) {
+        return Container(
+          padding: const EdgeInsets.only(top: 1),
+          decoration: BoxDecoration(
+            borderRadius:
+                const BorderRadius.vertical(top: Radius.circular(16)),
+            gradient: LinearGradient(
+              begin: Alignment.topLeft,
+              end: Alignment.topRight,
+              colors: [
+                AppColors.accent.withValues(alpha: 0.55),
+                AppColors.border,
+                AppColors.statusDone.withValues(alpha: 0.35),
+              ],
+            ),
+          ),
+          child: Container(
+            decoration: const BoxDecoration(
+              color: Color(0xFF0B0C0F),
+              borderRadius: BorderRadius.vertical(top: Radius.circular(15)),
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Center(
+                  child: Container(
+                    margin: const EdgeInsets.only(top: 10, bottom: 8),
+                    width: 36,
+                    height: 4,
+                    decoration: BoxDecoration(
+                      color: AppColors.border,
+                      borderRadius: BorderRadius.circular(99),
+                    ),
+                  ),
+                ),
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 4, 12, 12),
+                  child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Row(
+                              children: [
+                                Container(
+                                  padding: const EdgeInsets.symmetric(
+                                      horizontal: 7, vertical: 3),
+                                  decoration: BoxDecoration(
+                                    color: AppColors.accentSoft,
+                                    borderRadius: BorderRadius.circular(5),
+                                    border: Border.all(
+                                      color: AppColors.accent
+                                          .withValues(alpha: 0.45),
+                                      width: 0.8,
+                                    ),
+                                  ),
+                                  child: Text(
+                                    diff.shortSha,
+                                    style: AppTypography.labelMono.copyWith(
+                                      color: AppColors.inkPrimary,
+                                      fontWeight: FontWeight.w600,
+                                    ),
+                                  ),
+                                ),
+                                const SizedBox(width: 8),
+                                Flexible(
+                                  child: Text(
+                                    diff.repo,
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: AppTypography.labelMono,
+                                  ),
+                                ),
+                              ],
+                            ),
+                            const SizedBox(height: 8),
+                            Text(
+                              diff.message,
+                              style: AppTypography.titleMedium.copyWith(
+                                fontSize: 14,
+                                color: AppColors.inkPrimary,
+                              ),
+                            ),
+                            const SizedBox(height: 6),
+                            Row(
+                              children: [
+                                Text(
+                                  '${diff.files.length} ไฟล์',
+                                  style: AppTypography.labelMono,
+                                ),
+                                const SizedBox(width: 10),
+                                Text(
+                                  '+${diff.additions}',
+                                  style: AppTypography.labelMono.copyWith(
+                                    color: const Color(0xFF4ADE80),
+                                    fontWeight: FontWeight.w600,
+                                  ),
+                                ),
+                                const SizedBox(width: 6),
+                                Text(
+                                  '-${diff.deletions}',
+                                  style: AppTypography.labelMono.copyWith(
+                                    color: const Color(0xFFF87171),
+                                    fontWeight: FontWeight.w600,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ],
+                        ),
+                      ),
+                      IconButton(
+                        onPressed: () => Navigator.of(context).pop(),
+                        icon: const Icon(Icons.close_rounded,
+                            size: 20, color: AppColors.inkMuted),
+                      ),
+                    ],
+                  ),
+                ),
+                const Divider(height: 1),
+                Expanded(
+                  child: ListView.separated(
+                    controller: scrollController,
+                    padding: const EdgeInsets.fromLTRB(14, 14, 14, 24),
+                    itemCount: diff.files.length,
+                    separatorBuilder: (_, _) => const SizedBox(height: 12),
+                    itemBuilder: (context, idx) {
+                      final file = diff.files[idx];
+                      return _CommitFileDiffCard(file: file);
+                    },
+                  ),
+                ),
+              ],
+            ),
+          ),
+        );
+      },
+    );
+  }
+}
+
+class _CommitFileDiffCard extends StatelessWidget {
+  const _CommitFileDiffCard({required this.file});
+
+  final CommitFileDiff file;
+
+  @override
+  Widget build(BuildContext context) {
+    final lines = file.patch.isEmpty
+        ? const <String>[]
+        : file.patch.split('\n');
+
+    return Container(
+      padding: const EdgeInsets.all(1),
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(10),
+        gradient: LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          colors: [
+            AppColors.border,
+            AppColors.borderSubtle,
+          ],
+        ),
+      ),
+      child: Container(
+        decoration: BoxDecoration(
+          color: const Color(0xFF101116),
+          borderRadius: BorderRadius.circular(9),
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
+              decoration: const BoxDecoration(
+                color: Color(0xFF16181F),
+                borderRadius: BorderRadius.vertical(top: Radius.circular(9)),
+                border: Border(bottom: BorderSide(color: AppColors.borderSubtle)),
+              ),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      file.filename,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: AppTypography.labelMono.copyWith(
+                        fontSize: 11.5,
+                        color: AppColors.inkPrimary,
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  Text(
+                    '+${file.additions}',
+                    style: AppTypography.labelMono.copyWith(
+                      fontSize: 10.5,
+                      color: const Color(0xFF4ADE80),
+                    ),
+                  ),
+                  const SizedBox(width: 5),
+                  Text(
+                    '-${file.deletions}',
+                    style: AppTypography.labelMono.copyWith(
+                      fontSize: 10.5,
+                      color: const Color(0xFFF87171),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            if (lines.isEmpty)
+              Padding(
+                padding: const EdgeInsets.all(12),
+                child: Text(
+                  'ไม่มีข้อมูล patch สำหรับไฟล์นี้ (${file.status})',
+                  style: AppTypography.bodySmall,
+                ),
+              )
+            else
+              SingleChildScrollView(
+                scrollDirection: Axis.horizontal,
+                padding: const EdgeInsets.symmetric(vertical: 6),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: lines.map((line) {
+                    final isHunk = line.startsWith('@@');
+                    final isAdd = !isHunk && line.startsWith('+');
+                    final isDel = !isHunk && line.startsWith('-');
+
+                    final Color bg = isHunk
+                        ? const Color(0xFF151823)
+                        : isAdd
+                            ? const Color(0xFF12291C)
+                            : isDel
+                                ? const Color(0xFF2D1418)
+                                : Colors.transparent;
+
+                    final Color fg = isHunk
+                        ? const Color(0xFF818CF8)
+                        : isAdd
+                            ? const Color(0xFF86EFAC)
+                            : isDel
+                                ? const Color(0xFFFCA5A5)
+                                : AppColors.inkSecondary;
+
+                    return Container(
+                      constraints: const BoxConstraints(minWidth: 340),
+                      color: bg,
+                      padding: const EdgeInsets.symmetric(
+                          horizontal: 12, vertical: 2.5),
+                      child: Text(
+                        line.isEmpty ? ' ' : line,
+                        style: AppTypography.labelMono.copyWith(
+                          fontSize: 11.5,
+                          height: 1.45,
+                          color: fg,
+                        ),
+                      ),
+                    );
+                  }).toList(),
+                ),
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
 class _ActionBadge extends StatelessWidget {
   const _ActionBadge({required this.tag});
 
@@ -1023,6 +1348,8 @@ class _ActionBadge extends StatelessWidget {
         ),
       'github_issues' ||
       'github_commits' ||
+      'github_commit_diff' ||
+      'github_repos' ||
       'github_issue_created' ||
       'github_commented' ||
       'github_issue_closed' => (
