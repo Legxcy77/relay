@@ -1,0 +1,60 @@
+import 'dart:convert';
+import 'package:http/http.dart' as http;
+
+class N8nRelayResult {
+  final String reply;
+  final String? action;
+
+  const N8nRelayResult({required this.reply, this.action});
+}
+
+class N8nRelayService {
+  N8nRelayService({http.Client? client}) : _client = client ?? http.Client();
+
+  final http.Client _client;
+
+  Future<N8nRelayResult> sendCommand({
+    required String webhookUrl,
+    required String message,
+    required String model,
+    required String channelId,
+  }) async {
+    final uri = Uri.parse(webhookUrl.trim());
+    final response = await _client
+        .post(
+          uri,
+          headers: {'Content-Type': 'application/json'},
+          body: jsonEncode({
+            'message': message,
+            'model': model,
+            'channelId': channelId,
+          }),
+        )
+        .timeout(const Duration(seconds: 60));
+
+    if (response.statusCode < 200 || response.statusCode >= 300) {
+      throw Exception('n8n ตอบกลับสถานะ ${response.statusCode}');
+    }
+
+    final decoded = jsonDecode(response.body);
+    if (decoded is Map<String, dynamic>) {
+      return N8nRelayResult(
+        reply: (decoded['reply'] as String?) ?? response.body,
+        action: decoded['action'] as String?,
+      );
+    }
+    return N8nRelayResult(reply: response.body);
+  }
+
+  Future<bool> pingWebhookBase(String webhookUrl) async {
+    try {
+      final parsed = Uri.parse(webhookUrl.trim());
+      final healthUri = parsed.replace(path: '/healthz', query: null);
+      final resp =
+          await _client.get(healthUri).timeout(const Duration(seconds: 4));
+      return resp.statusCode == 200;
+    } catch (_) {
+      return false;
+    }
+  }
+}
