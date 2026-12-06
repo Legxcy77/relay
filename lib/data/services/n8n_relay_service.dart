@@ -53,6 +53,39 @@ class N8nRelayService {
     return N8nRelayResult(reply: response.body);
   }
 
+  Future<String> rewriteCommand({
+    required String webhookUrl,
+    required String draft,
+    required String model,
+    String relayToken = '',
+  }) async {
+    final uri = Uri.parse(webhookUrl.trim());
+    final headers = <String, String>{'Content-Type': 'application/json'};
+    if (relayToken.trim().isNotEmpty) {
+      headers['X-Relay-Token'] = relayToken.trim();
+    }
+    final response = await _client
+        .post(
+          uri,
+          headers: headers,
+          body: jsonEncode({
+            'mode': 'rewrite',
+            'message': draft,
+            'model': model,
+          }),
+        )
+        .timeout(const Duration(seconds: 30));
+
+    if (response.statusCode < 200 || response.statusCode >= 300) {
+      throw Exception('n8n ตอบกลับสถานะ ${response.statusCode}');
+    }
+    final decoded = jsonDecode(response.body);
+    if (decoded is Map<String, dynamic> && decoded['reply'] is String) {
+      return (decoded['reply'] as String).trim();
+    }
+    return draft;
+  }
+
   Future<bool> pingWebhookBase(String webhookUrl) async {
     try {
       final parsed = Uri.parse(webhookUrl.trim());

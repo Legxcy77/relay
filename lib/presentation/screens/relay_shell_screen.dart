@@ -306,43 +306,102 @@ class _CommandChatTab extends ConsumerStatefulWidget {
 
 class _SlashSpec {
   final String command;
+  final String fillText;
   final String description;
   final IconData icon;
+  final List<String> keywords;
   final bool immediate;
 
   const _SlashSpec({
     required this.command,
+    required this.fillText,
     required this.description,
     required this.icon,
+    this.keywords = const [],
     this.immediate = false,
   });
+
+  bool matches(String query) {
+    final q = query.replaceFirst('/', '').trim().toLowerCase();
+    if (q.isEmpty) return true;
+    return command.toLowerCase().contains(q) ||
+        description.toLowerCase().contains(q) ||
+        keywords.any((k) => k.contains(q));
+  }
 
   static const List<_SlashSpec> all = [
     _SlashSpec(
       command: '/cal',
+      fillText: '/cal ',
       description: 'บันทึก แก้ไข ลบ หรือเช็กตาราง Google Calendar',
       icon: Icons.calendar_today_rounded,
+      keywords: ['นัด', 'ปฏิทิน', 'เวลา', 'schedule', 'calendar'],
+    ),
+    _SlashSpec(
+      command: '/cal เช็ก',
+      fillText: '/cal พรุ่งนี้มีงานไรบ้าง',
+      description: 'ส่งดูตารางนัดพรุ่งนี้ใน Google Calendar ทันที',
+      icon: Icons.event_note_rounded,
+      keywords: ['เช็ก', 'ดูตาราง', 'ว่าง', 'พรุ่งนี้', 'วันนี้'],
+      immediate: true,
+    ),
+    _SlashSpec(
+      command: '/cal แก้',
+      fillText: '/cal แก้ไขงาน ... วันที่ ... เป็นเวลา ...',
+      description: 'เติมโครงคำสั่งแก้ไขเวลาหรือชื่องานในปฏิทิน',
+      icon: Icons.edit_calendar_rounded,
+      keywords: ['แก้', 'เลื่อน', 'เปลี่ยน'],
+    ),
+    _SlashSpec(
+      command: '/cal ลบ',
+      fillText: '/cal ลบนัด ... วันที่ ...',
+      description: 'เติมโครงคำสั่งลบนัดหมายออกจากปฏิทิน',
+      icon: Icons.event_busy_rounded,
+      keywords: ['ลบ', 'ยกเลิก'],
+    ),
+    _SlashSpec(
+      command: '/gh',
+      fillText: '/gh ',
+      description: 'สั่งงาน GitHub Repo (ดู Issue, Commit, คอมเมนต์, ปิด Issue)',
+      icon: Icons.code_rounded,
+      keywords: ['github', 'repo', 'issue', 'commit', 'คอมเมนต์'],
+    ),
+    _SlashSpec(
+      command: '/gh commits',
+      fillText: '/gh ดู commit ล่าสุด',
+      description: 'ดึงรายการ 5 commit ล่าสุดจาก repo relay ทันที',
+      icon: Icons.commit_rounded,
+      keywords: ['github', 'commit', 'git'],
+      immediate: true,
     ),
     _SlashSpec(
       command: '/task',
+      fillText: '/task ',
       description: 'เพิ่มงานใหม่ลงบอร์ด งาน & โน้ต',
       icon: Icons.check_circle_outline_rounded,
+      keywords: ['งาน', 'todo', 'task'],
     ),
     _SlashSpec(
       command: '/note',
+      fillText: '/note ',
       description: 'จดโน้ตหรือรายจ่ายด่วนเก็บไว้ในระบบ',
       icon: Icons.sticky_note_2_outlined,
+      keywords: ['จด', 'บันทึก', 'รายจ่าย', 'note'],
     ),
     _SlashSpec(
       command: '/notes',
+      fillText: '/notes',
       description: 'ดูรายการโน้ตทั้งหมดที่บันทึกไว้',
       icon: Icons.format_list_bulleted_rounded,
+      keywords: ['ดูโน้ต', 'บันทึก', 'notes'],
       immediate: true,
     ),
     _SlashSpec(
       command: '/delnote',
+      fillText: '/delnote ',
       description: 'ลบโน้ตด้วยลำดับเลขหรือคำค้นหา',
       icon: Icons.delete_outline_rounded,
+      keywords: ['ลบโน้ต', 'delnote'],
     ),
   ];
 }
@@ -352,6 +411,8 @@ class _CommandChatTabState extends ConsumerState<_CommandChatTab> {
   final ScrollController _scrollController = ScrollController();
   int _lastMessageCount = 0;
   String _slashQuery = '';
+  bool _hasText = false;
+  bool _isRewriting = false;
 
   @override
   void initState() {
@@ -361,11 +422,15 @@ class _CommandChatTabState extends ConsumerState<_CommandChatTab> {
 
   void _onInputChanged() {
     final text = _inputController.text;
+    final nextHasText = text.trim().isNotEmpty;
     final nextQuery = (text.startsWith('/') && !text.contains(' '))
         ? text.toLowerCase()
         : '';
-    if (nextQuery != _slashQuery) {
-      setState(() => _slashQuery = nextQuery);
+    if (nextQuery != _slashQuery || nextHasText != _hasText) {
+      setState(() {
+        _slashQuery = nextQuery;
+        _hasText = nextHasText;
+      });
     }
   }
 
@@ -395,13 +460,40 @@ class _CommandChatTabState extends ConsumerState<_CommandChatTab> {
     ref.read(relayMessagesProvider.notifier).sendMessage(text);
   }
 
+  Future<void> _rewriteDraft() async {
+    final draft = _inputController.text.trim();
+    if (draft.isEmpty || _isRewriting) return;
+    setState(() => _isRewriting = true);
+    try {
+      final settings = ref.read(relaySettingsProvider);
+      final rewritten = await ref.read(n8nRelayServiceProvider).rewriteCommand(
+            webhookUrl: settings.n8nWebhookUrl,
+            draft: draft,
+            model: settings.ollamaModel,
+            relayToken: settings.relayToken,
+          );
+      if (!mounted) return;
+      _inputController.text = rewritten;
+      _inputController.selection = TextSelection.fromPosition(
+        TextPosition(offset: _inputController.text.length),
+      );
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('เกลาคำไม่สำเร็จ: $e')),
+      );
+    } finally {
+      if (mounted) setState(() => _isRewriting = false);
+    }
+  }
+
   void _applySlash(_SlashSpec spec) {
     if (spec.immediate) {
       _inputController.clear();
-      ref.read(relayMessagesProvider.notifier).sendMessage(spec.command);
+      ref.read(relayMessagesProvider.notifier).sendMessage(spec.fillText);
       return;
     }
-    _inputController.text = '${spec.command} ';
+    _inputController.text = spec.fillText;
     _inputController.selection = TextSelection.fromPosition(
       TextPosition(offset: _inputController.text.length),
     );
@@ -423,9 +515,7 @@ class _CommandChatTabState extends ConsumerState<_CommandChatTab> {
 
     final matchingSlash = _slashQuery.isEmpty
         ? const <_SlashSpec>[]
-        : _SlashSpec.all
-            .where((s) => s.command.startsWith(_slashQuery))
-            .toList();
+        : _SlashSpec.all.where((s) => s.matches(_slashQuery)).toList();
 
     return Column(
       children: [
@@ -521,13 +611,15 @@ class _CommandChatTabState extends ConsumerState<_CommandChatTab> {
               ],
             ),
             child: Container(
+              constraints: const BoxConstraints(maxHeight: 230),
               padding: const EdgeInsets.symmetric(vertical: 6),
               decoration: BoxDecoration(
                 color: const Color(0xFF131419),
                 borderRadius: BorderRadius.circular(10),
               ),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
+              child: ListView(
+                shrinkWrap: true,
+                padding: EdgeInsets.zero,
                 children: matchingSlash.map((spec) {
                   return InkWell(
                     onTap: () => _applySlash(spec),
@@ -541,9 +633,11 @@ class _CommandChatTabState extends ConsumerState<_CommandChatTab> {
                           Icon(spec.icon, size: 15, color: AppColors.accent),
                           const SizedBox(width: 10),
                           SizedBox(
-                            width: 74,
+                            width: 86,
                             child: Text(
                               spec.command,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
                               style: AppTypography.labelMono.copyWith(
                                 color: AppColors.inkPrimary,
                                 fontWeight: FontWeight.w600,
@@ -620,6 +714,35 @@ class _CommandChatTabState extends ConsumerState<_CommandChatTab> {
                         onSubmitted: (_) => _send(),
                       ),
                     ),
+                    if (_hasText)
+                      IconButton(
+                        tooltip: 'เกลาคำสั่งด้วย AI',
+                        onPressed:
+                            (isSending || _isRewriting) ? null : _rewriteDraft,
+                        style: IconButton.styleFrom(
+                          backgroundColor: AppColors.surfaceSubtle,
+                          foregroundColor: AppColors.inkSecondary,
+                          minimumSize: const Size(34, 34),
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(8),
+                            side: const BorderSide(
+                              color: AppColors.border,
+                              width: 0.8,
+                            ),
+                          ),
+                        ),
+                        icon: _isRewriting
+                            ? const SizedBox(
+                                width: 14,
+                                height: 14,
+                                child: CircularProgressIndicator(
+                                  strokeWidth: 1.5,
+                                  color: AppColors.accent,
+                                ),
+                              )
+                            : const Icon(Icons.auto_awesome, size: 16),
+                      ),
+                    if (_hasText) const SizedBox(width: 6),
                     IconButton(
                       onPressed: isSending ? null : _send,
                       style: IconButton.styleFrom(
@@ -897,6 +1020,20 @@ class _ActionBadge extends StatelessWidget {
           'โน้ต',
           const Color(0xFF38BDF8),
           Icons.sticky_note_2_outlined,
+        ),
+      'github_issues' ||
+      'github_commits' ||
+      'github_issue_created' ||
+      'github_commented' ||
+      'github_issue_closed' => (
+          'GitHub',
+          const Color(0xFFD0D6E0),
+          Icons.code_rounded,
+        ),
+      'github_auth_required' || 'github_error' => (
+          'GitHub',
+          AppColors.statusProgress,
+          Icons.code_rounded,
         ),
       'unauthorized' => (
           'Token ผิด',

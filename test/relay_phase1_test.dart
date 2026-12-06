@@ -32,7 +32,18 @@ void main() {
     await tester.enterText(find.byType(TextField).first, '/');
     await tester.pumpAndSettle();
     expect(find.text('/cal'), findsOneWidget);
+    expect(find.text('/gh'), findsOneWidget);
+
+    // Filtering '/del' surfaces '/delnote'
+    await tester.enterText(find.byType(TextField).first, '/del');
+    await tester.pumpAndSettle();
     expect(find.text('/delnote'), findsOneWidget);
+
+    // Fuzzy Thai keyword matching ('/นัด' -> '/cal') + AI rewrite button visible
+    await tester.enterText(find.byType(TextField).first, '/นัด');
+    await tester.pumpAndSettle();
+    expect(find.text('/cal'), findsOneWidget);
+    expect(find.byIcon(Icons.auto_awesome), findsWidgets);
 
     // Create a local task via /task slash command
     await tester.enterText(find.byType(TextField).first, '/task ทดสอบระบบ Relay');
