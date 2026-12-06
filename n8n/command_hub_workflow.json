@@ -13,18 +13,24 @@
       "name": "Webhook",
       "type": "n8n-nodes-base.webhook",
       "typeVersion": 2,
-      "position": [160, 320],
+      "position": [
+        160,
+        320
+      ],
       "webhookId": "command-chat-wh"
     },
     {
       "parameters": {
-        "jsCode": "const body = $input.first().json.body || $input.first().json;\nconst message = (body.message || '').trim();\nconst model = body.model || 'gemma3:4b';\nconst history = Array.isArray(body.history) ? body.history : [];\nconst fs = require('fs');\nconst notesPath = '/home/node/.n8n/personal_notes.json';\n\nconst loadNotes = () => {\n  try {\n    if (fs.existsSync(notesPath)) {\n      return JSON.parse(fs.readFileSync(notesPath, 'utf8'));\n    }\n  } catch (_) {}\n  return [];\n};\n\nif (message === '/notes' || message === 'ดูโน้ต') {\n  const notes = loadNotes();\n  return [{\n    json: {\n      route: 'direct',\n      action: 'list_notes',\n      notes,\n      reply: notes.length === 0\n        ? 'ยังไม่มีบันทึกเลยครับ ลองพิมพ์ \"จด: ซื้อกาแฟ 75 บาท\" ได้เลย!'\n        : 'รายการที่บันทึกไว้ทั้งหมด (' + notes.length + ' รายการ):\\n' + notes.map((n, i) => `${i+1}. [${n.type}] ${n.text} (${n.createdAt})`).join('\\n')\n    }\n  }];\n}\n\nif (message.startsWith('จด:') || message.startsWith('/note ')) {\n  const rawText = message.replace(/^(\\/note\\s+|จด:\\s*)/, '').trim();\n  const notes = loadNotes();\n  const hasPrice = /\\d+/.test(rawText);\n  const entry = {\n    id: Date.now(),\n    type: hasPrice ? 'รายจ่าย/บันทึก' : 'โน้ต',\n    text: rawText,\n    createdAt: new Date().toLocaleString('th-TH', { timeZone: 'Asia/Bangkok' })\n  };\n  notes.unshift(entry);\n  fs.writeFileSync(notesPath, JSON.stringify(notes, null, 2));\n  return [{\n    json: {\n      route: 'direct',\n      action: 'saved_note',\n      notes,\n      reply: `บันทึกเรียบร้อยแล้วครับ: \"${rawText}\" (${entry.type})`\n    }\n  }];\n}\n\nconst lower = message.toLowerCase();\nconst isUpdate = lower.includes('แก้เวลา') || lower.includes('เลื่อนนัด') || lower.includes('เปลี่ยนเวลา') || lower.includes('ย้ายเวลา');\nconst isCal = isUpdate || message.startsWith('/cal') || lower.includes('ปฏิทิน') || lower.includes('calendar') || lower.includes('ตารางงาน') || lower.includes('นัดหมาย');\n\nif (isCal) {\n  if (isUpdate) {\n    return [{ json: { route: 'cal_update', message, model, history } }];\n  }\n  const isQuery = lower.includes('มีงานอะไร') || lower.includes('มีนัดอะไร') || lower.includes('ตารางงาน') || message.trim() === '/cal';\n  const isCreate = message.startsWith('/cal ') || lower.includes('เพิ่ม') || lower.includes('ลงปฏิทิน') || lower.includes('สร้างนัด') || lower.includes('นัด');\n  return [{\n    json: {\n      route: (isCreate && !isQuery) ? 'cal_create' : 'cal_list',\n      message: message.replace(/^\\/cal\\s*/, '').trim() || 'ดูตารางงานช่วงนี้',\n      model,\n      history\n    }\n  }];\n}\n\nconst urlMatch = message.match(/https?:\\/\\/[^\\s]+/);\nreturn [{\n  json: {\n    route: 'chat',\n    message,\n    model,\n    history,\n    url: urlMatch ? urlMatch[0] : null,\n    notes: loadNotes()\n  }\n}];"
+        "jsCode": "const body = $input.first().json.body || $input.first().json;\nconst message = (body.message || \"\").trim();\nconst model = body.model || \"gemma3:4b\";\nconst history = Array.isArray(body.history) ? body.history : [];\nconst fs = require(\"fs\");\nconst notesPath = \"/home/node/.n8n/personal_notes.json\";\n\nconst loadNotes = () => {\n  try {\n    if (fs.existsSync(notesPath)) {\n      return JSON.parse(fs.readFileSync(notesPath, \"utf8\"));\n    }\n  } catch (_) {}\n  return [];\n};\n\nif (message === \"/notes\" || message === \"ดูโน้ต\") {\n  const notes = loadNotes();\n  return [{\n    json: {\n      route: \"direct\",\n      action: \"list_notes\",\n      notes,\n      reply: notes.length === 0\n        ? \"ยังไม่มีบันทึกเลยครับ ลองพิมพ์ \\\"จด: ซื้อกาแฟ 75 บาท\\\" ได้เลย!\"\n        : \"รายการที่บันทึกไว้ทั้งหมด (\" + notes.length + \" รายการ):\\n\" + notes.map((n, i) => `${i+1}. [${n.type}] ${n.text} (${n.createdAt})`).join(\"\\n\")\n    }\n  }];\n}\n\nif (message.startsWith(\"จด:\") || message.startsWith(\"/note \")) {\n  const rawText = message.replace(/^(\\/note\\s+|จด:\\s*)/, \"\").trim();\n  const notes = loadNotes();\n  const hasPrice = /\\d+/.test(rawText);\n  const entry = {\n    id: Date.now(),\n    type: hasPrice ? \"รายจ่าย/บันทึก\" : \"โน้ต\",\n    text: rawText,\n    createdAt: new Date().toLocaleString(\"th-TH\", { timeZone: \"Asia/Bangkok\" })\n  };\n  notes.unshift(entry);\n  fs.writeFileSync(notesPath, JSON.stringify(notes, null, 2));\n  return [{\n    json: {\n      route: \"direct\",\n      action: \"saved_note\",\n      notes,\n      reply: `บันทึกเรียบร้อยแล้วครับ: \"${rawText}\" (${entry.type})`\n    }\n  }];\n}\n\nconst lower = message.toLowerCase();\nconst isUpdate = lower.includes(\"แก้เวลา\") || lower.includes(\"เลื่อนนัด\") || lower.includes(\"เปลี่ยนเวลา\") || lower.includes(\"ย้ายเวลา\");\nconst isSchedulePhrase =\n  lower.includes(\"มีงานไรบ้าง\") ||\n  lower.includes(\"มีงานอะไร\") ||\n  lower.includes(\"มีนัดไรบ้าง\") ||\n  lower.includes(\"มีนัดอะไร\") ||\n  lower.includes(\"ว่างมั้ย\") ||\n  lower.includes(\"ว่างไหม\") ||\n  ((lower.includes(\"พรุ่งนี้\") || lower.includes(\"วันที่\")) && (lower.includes(\"งาน\") || lower.includes(\"นัด\") || lower.includes(\"เวลา\"))) ||\n  lower.includes(\"ไปดูดีๆ\");\n\nconst isCal = isUpdate || isSchedulePhrase || message.startsWith(\"/cal\") || lower.includes(\"ปฏิทิน\") || lower.includes(\"calendar\") || lower.includes(\"ตารางงาน\") || lower.includes(\"นัดหมาย\");\n\nif (isCal) {\n  if (isUpdate) {\n    return [{ json: { route: \"cal_update\", message, model, history } }];\n  }\n  const isQuery = isSchedulePhrase || lower.includes(\"ตารางงาน\") || lower.includes(\"เช็ก\") || message.trim() === \"/cal\";\n  const isCreate = !isQuery && (message.startsWith(\"/cal \") || lower.includes(\"เพิ่ม\") || lower.includes(\"ลงปฏิทิน\") || lower.includes(\"สร้างนัด\"));\n  return [{\n    json: {\n      route: isCreate ? \"cal_create\" : \"cal_list\",\n      message: message.replace(/^\\/cal\\s*/, \"\").trim() || \"ดูตารางงานช่วงนี้\",\n      model,\n      history\n    }\n  }];\n}\n\nconst urlMatch = message.match(/https?:\\/\\/[^\\s]+/);\nreturn [{\n  json: {\n    route: \"chat\",\n    message,\n    model,\n    history,\n    url: urlMatch ? urlMatch[0] : null,\n    notes: loadNotes()\n  }\n}];"
       },
       "id": "code-router-1",
       "name": "Command Router",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
-      "position": [400, 320]
+      "position": [
+        400,
+        320
+      ]
     },
     {
       "parameters": {
@@ -32,8 +38,21 @@
           "values": [
             {
               "conditions": {
-                "options": { "caseSensitive": true, "leftValue": "", "typeValidation": "strict" },
-                "conditions": [{ "leftValue": "={{ $json.route }}", "rightValue": "direct", "operator": { "type": "string", "operation": "equals" } }],
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict"
+                },
+                "conditions": [
+                  {
+                    "leftValue": "={{ $json.route }}",
+                    "rightValue": "direct",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
                 "combinator": "and"
               },
               "renameOutput": true,
@@ -41,8 +60,21 @@
             },
             {
               "conditions": {
-                "options": { "caseSensitive": true, "leftValue": "", "typeValidation": "strict" },
-                "conditions": [{ "leftValue": "={{ $json.route }}", "rightValue": "cal_list", "operator": { "type": "string", "operation": "equals" } }],
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict"
+                },
+                "conditions": [
+                  {
+                    "leftValue": "={{ $json.route }}",
+                    "rightValue": "cal_list",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
                 "combinator": "and"
               },
               "renameOutput": true,
@@ -50,8 +82,21 @@
             },
             {
               "conditions": {
-                "options": { "caseSensitive": true, "leftValue": "", "typeValidation": "strict" },
-                "conditions": [{ "leftValue": "={{ $json.route }}", "rightValue": "cal_create", "operator": { "type": "string", "operation": "equals" } }],
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict"
+                },
+                "conditions": [
+                  {
+                    "leftValue": "={{ $json.route }}",
+                    "rightValue": "cal_create",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
                 "combinator": "and"
               },
               "renameOutput": true,
@@ -59,8 +104,21 @@
             },
             {
               "conditions": {
-                "options": { "caseSensitive": true, "leftValue": "", "typeValidation": "strict" },
-                "conditions": [{ "leftValue": "={{ $json.route }}", "rightValue": "cal_update", "operator": { "type": "string", "operation": "equals" } }],
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict"
+                },
+                "conditions": [
+                  {
+                    "leftValue": "={{ $json.route }}",
+                    "rightValue": "cal_update",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
                 "combinator": "and"
               },
               "renameOutput": true,
@@ -68,18 +126,27 @@
             }
           ]
         },
-        "options": { "fallbackOutput": "extra" }
+        "options": {
+          "fallbackOutput": "extra"
+        }
       },
       "id": "switch-route-1",
       "name": "Route Switch",
       "type": "n8n-nodes-base.switch",
       "typeVersion": 3.2,
-      "position": [640, 320]
+      "position": [
+        640,
+        320
+      ]
     },
     {
       "parameters": {
         "operation": "getAll",
-        "calendar": { "__rl": true, "mode": "list", "value": "primary" },
+        "calendar": {
+          "__rl": true,
+          "mode": "list",
+          "value": "primary"
+        },
         "returnAll": false,
         "limit": 15,
         "options": {
@@ -93,7 +160,10 @@
       "name": "Google Calendar Get Events",
       "type": "n8n-nodes-base.googleCalendar",
       "typeVersion": 1.3,
-      "position": [900, 140],
+      "position": [
+        900,
+        140
+      ],
       "alwaysOutputData": true,
       "credentials": {
         "googleCalendarOAuth2Api": {
@@ -110,7 +180,10 @@
       "name": "Format Calendar List",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
-      "position": [1160, 140]
+      "position": [
+        1160,
+        140
+      ]
     },
     {
       "parameters": {
@@ -120,13 +193,29 @@
       "name": "Parse Calendar Event",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
-      "position": [900, 300]
+      "position": [
+        900,
+        300
+      ]
     },
     {
       "parameters": {
         "conditions": {
-          "options": { "caseSensitive": true, "leftValue": "", "typeValidation": "strict" },
-          "conditions": [{ "leftValue": "={{ $json.needTime }}", "rightValue": true, "operator": { "type": "boolean", "operation": "true" } }],
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict"
+          },
+          "conditions": [
+            {
+              "leftValue": "={{ $json.needTime }}",
+              "rightValue": true,
+              "operator": {
+                "type": "boolean",
+                "operation": "true"
+              }
+            }
+          ],
           "combinator": "and"
         },
         "options": {}
@@ -135,11 +224,18 @@
       "name": "Missing Time?",
       "type": "n8n-nodes-base.if",
       "typeVersion": 2.2,
-      "position": [1140, 300]
+      "position": [
+        1140,
+        300
+      ]
     },
     {
       "parameters": {
-        "calendar": { "__rl": true, "mode": "list", "value": "primary" },
+        "calendar": {
+          "__rl": true,
+          "mode": "list",
+          "value": "primary"
+        },
         "start": "={{ $json.start }}",
         "end": "={{ $json.end }}",
         "additionalFields": {
@@ -150,7 +246,10 @@
       "name": "Google Calendar Create Event",
       "type": "n8n-nodes-base.googleCalendar",
       "typeVersion": 1.3,
-      "position": [1380, 340],
+      "position": [
+        1380,
+        340
+      ],
       "credentials": {
         "googleCalendarOAuth2Api": {
           "id": "google-cal-1",
@@ -166,12 +265,19 @@
       "name": "Format Calendar Created",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
-      "position": [1620, 340]
+      "position": [
+        1620,
+        340
+      ]
     },
     {
       "parameters": {
         "operation": "getAll",
-        "calendar": { "__rl": true, "mode": "list", "value": "primary" },
+        "calendar": {
+          "__rl": true,
+          "mode": "list",
+          "value": "primary"
+        },
         "returnAll": false,
         "limit": 15,
         "options": {
@@ -185,7 +291,10 @@
       "name": "Get Events For Update",
       "type": "n8n-nodes-base.googleCalendar",
       "typeVersion": 1.3,
-      "position": [900, 480],
+      "position": [
+        900,
+        480
+      ],
       "alwaysOutputData": true,
       "credentials": {
         "googleCalendarOAuth2Api": {
@@ -202,12 +311,19 @@
       "name": "Match Event To Update",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
-      "position": [1140, 480]
+      "position": [
+        1140,
+        480
+      ]
     },
     {
       "parameters": {
         "operation": "update",
-        "calendar": { "__rl": true, "mode": "list", "value": "primary" },
+        "calendar": {
+          "__rl": true,
+          "mode": "list",
+          "value": "primary"
+        },
         "eventId": "={{ $json.eventId }}",
         "updateFields": {
           "start": "={{ $json.start }}",
@@ -219,7 +335,10 @@
       "name": "Google Calendar Update Event",
       "type": "n8n-nodes-base.googleCalendar",
       "typeVersion": 1.3,
-      "position": [1380, 480],
+      "position": [
+        1380,
+        480
+      ],
       "credentials": {
         "googleCalendarOAuth2Api": {
           "id": "google-cal-1",
@@ -235,17 +354,23 @@
       "name": "Format Calendar Updated",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
-      "position": [1620, 480]
+      "position": [
+        1620,
+        480
+      ]
     },
     {
       "parameters": {
-        "jsCode": "const item = $input.first().json;\nconst http = require('http');\nconst https = require('https');\n\nlet userPrompt = item.message;\nif (item.url) {\n  try {\n    const pageText = await new Promise((resolve, reject) => {\n      https.get('https://r.jina.ai/' + item.url, { timeout: 12000 }, (res) => {\n        let data = '';\n        res.on('data', (c) => data += c);\n        res.on('end', () => resolve(data.slice(0, 4000)));\n      }).on('error', reject);\n    });\n    userPrompt = `สรุปเนื้อหาจากลิงก์ ${item.url} เป็นภาษาไทยแบบกระชับ 5 ข้อสำคัญ:\\n\\n${pageText}`;\n  } catch (e) {\n    userPrompt = `ผู้ใช้ส่งลิงก์ ${item.url} มา แต่ดึงหน้าเว็บไม่สำเร็จ (${e.message}) ช่วยแจ้งและตอบคำถามนี้: ${item.message}`;\n  }\n}\n\nconst historyMessages = (item.history || [])\n  .filter((h) => h && h.role && h.content)\n  .map((h) => ({ role: h.role, content: String(h.content) }));\n\nconst payload = JSON.stringify({\n  model: item.model || 'gemma3:4b',\n  stream: false,\n  messages: [\n    {\n      role: 'system',\n      content: 'คุณคือผู้ช่วย AI ส่วนตัวในแอป Relay ตอบเป็นภาษาไทยที่ชัดเจน กระชับ เป็นธรรมชาติ และห้ามใช้ภาษาจีนปนเด็ดขาด\\nกฎเหล็กความซื่อสัตย์: ห้ามแต่งเรื่องหรือแอบอ้างว่าส่งอีเมลหรือทำสิ่งที่ไม่สามารถทำได้จริง สำหรับปฏิทิน Google Calendar ผู้ใช้สามารถใช้คำสั่ง /cal เช่น \"/cal ทำงาน Relay พรุ่งนี้ 15:00\" หรือถาม \"พรุ่งนี้มีงานอะไรในปฏิทิน\" ได้เลย'\n    },\n    ...historyMessages,\n    {\n      role: 'user',\n      content: userPrompt\n    }\n  ]\n});\n\nconst ollamaResp = await new Promise((resolve, reject) => {\n  const req = http.request({\n    hostname: 'host.docker.internal',\n    port: 11434,\n    path: '/api/chat',\n    method: 'POST',\n    headers: { 'Content-Type': 'application/json', 'Content-Length': Buffer.byteLength(payload) },\n    timeout: 60000\n  }, (res) => {\n    let data = '';\n    res.on('data', (chunk) => data += chunk);\n    res.on('end', () => { try { resolve(JSON.parse(data)); } catch (err) { reject(err); } });\n  });\n  req.on('error', reject);\n  req.write(payload);\n  req.end();\n});\n\nconst replyText = ollamaResp?.message?.content || 'ขออภัย ไม่ได้รับคำตอบจาก Ollama';\nreturn [{\n  json: {\n    reply: replyText,\n    model: item.model || 'gemma3:4b',\n    action: item.url ? 'summarize_url' : 'chat',\n    notes: item.notes || []\n  }\n}];"
+        "jsCode": "const item = $input.first().json;\nconst http = require('http');\nconst https = require('https');\n\nlet userPrompt = item.message;\nif (item.url) {\n  try {\n    const pageText = await new Promise((resolve, reject) => {\n      https.get('https://r.jina.ai/' + item.url, { timeout: 12000 }, (res) => {\n        let data = '';\n        res.on('data', (c) => data += c);\n        res.on('end', () => resolve(data.slice(0, 4000)));\n      }).on('error', reject);\n    });\n    userPrompt = `สรุปเนื้อหาจากลิงก์ ${item.url} เป็นภาษาไทยแบบกระชับ 5 ข้อสำคัญ:\\n\\n${pageText}`;\n  } catch (e) {\n    userPrompt = `ผู้ใช้ส่งลิงก์ ${item.url} มา แต่ดึงหน้าเว็บไม่สำเร็จ (${e.message}) ช่วยแจ้งและตอบคำถามนี้: ${item.message}`;\n  }\n}\n\nconst historyMessages = (item.history || [])\n  .filter((h) => h && h.role && h.content)\n  .map((h) => ({ role: h.role, content: String(h.content) }));\n\nconst nowThai = new Date().toLocaleString('th-TH', { timeZone: 'Asia/Bangkok', dateStyle: 'full', timeStyle: 'short' });\nconst payload = JSON.stringify({\n  model: item.model || 'gemma3:4b',\n  stream: false,\n  messages: [\n    {\n      role: 'system',\n      content: `วันนี้คือ ${nowThai} (เวลาประเทศไทย)\nคุณคือผู้ช่วย AI ส่วนตัวในแอป Relay ตอบเป็นภาษาไทยที่ชัดเจน กระชับ เป็นธรรมชาติ และห้ามใช้ภาษาจีนปนเด็ดขาด\nกฎเหล็กความซื่อสัตย์: ห้ามแต่งเรื่องชื่อกิจกรรม เวลา หรือนัดหมายขึ้นมาเองเด็ดขาด หากผู้ใช้ถามถึงตารางงาน ให้บอกให้ใช้คำสั่ง /cal`\n    },\n    ...historyMessages,\n    {\n      role: 'user',\n      content: userPrompt\n    }\n  ]\n});\n\nconst ollamaResp = await new Promise((resolve, reject) => {\n  const req = http.request({\n    hostname: 'host.docker.internal',\n    port: 11434,\n    path: '/api/chat',\n    method: 'POST',\n    headers: { 'Content-Type': 'application/json', 'Content-Length': Buffer.byteLength(payload) },\n    timeout: 60000\n  }, (res) => {\n    let data = '';\n    res.on('data', (chunk) => data += chunk);\n    res.on('end', () => { try { resolve(JSON.parse(data)); } catch (err) { reject(err); } });\n  });\n  req.on('error', reject);\n  req.write(payload);\n  req.end();\n});\n\nconst replyText = ollamaResp?.message?.content || 'ขออภัย ไม่ได้รับคำตอบจาก Ollama';\nreturn [{\n  json: {\n    reply: replyText,\n    model: item.model || 'gemma3:4b',\n    action: item.url ? 'summarize_url' : 'chat',\n    notes: item.notes || []\n  }\n}];"
       },
       "id": "code-ollama-1",
       "name": "Call Ollama + URL Reader",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
-      "position": [900, 640]
+      "position": [
+        900,
+        640
+      ]
     },
     {
       "parameters": {
@@ -257,60 +382,201 @@
       "name": "Respond to Webhook",
       "type": "n8n-nodes-base.respondToWebhook",
       "typeVersion": 1.1,
-      "position": [1880, 320]
+      "position": [
+        1880,
+        320
+      ]
     }
   ],
   "connections": {
     "Webhook": {
-      "main": [[{"node": "Command Router", "type": "main", "index": 0}]]
+      "main": [
+        [
+          {
+            "node": "Command Router",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
     },
     "Command Router": {
-      "main": [[{"node": "Route Switch", "type": "main", "index": 0}]]
+      "main": [
+        [
+          {
+            "node": "Route Switch",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
     },
     "Route Switch": {
       "main": [
-        [{"node": "Respond to Webhook", "type": "main", "index": 0}],
-        [{"node": "Google Calendar Get Events", "type": "main", "index": 0}],
-        [{"node": "Parse Calendar Event", "type": "main", "index": 0}],
-        [{"node": "Get Events For Update", "type": "main", "index": 0}],
-        [{"node": "Call Ollama + URL Reader", "type": "main", "index": 0}]
+        [
+          {
+            "node": "Respond to Webhook",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Google Calendar Get Events",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Parse Calendar Event",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Get Events For Update",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Call Ollama + URL Reader",
+            "type": "main",
+            "index": 0
+          }
+        ]
       ]
     },
     "Google Calendar Get Events": {
-      "main": [[{"node": "Format Calendar List", "type": "main", "index": 0}]]
+      "main": [
+        [
+          {
+            "node": "Format Calendar List",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
     },
     "Format Calendar List": {
-      "main": [[{"node": "Respond to Webhook", "type": "main", "index": 0}]]
+      "main": [
+        [
+          {
+            "node": "Respond to Webhook",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
     },
     "Parse Calendar Event": {
-      "main": [[{"node": "Missing Time?", "type": "main", "index": 0}]]
+      "main": [
+        [
+          {
+            "node": "Missing Time?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
     },
     "Missing Time?": {
       "main": [
-        [{"node": "Respond to Webhook", "type": "main", "index": 0}],
-        [{"node": "Google Calendar Create Event", "type": "main", "index": 0}]
+        [
+          {
+            "node": "Respond to Webhook",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Google Calendar Create Event",
+            "type": "main",
+            "index": 0
+          }
+        ]
       ]
     },
     "Google Calendar Create Event": {
-      "main": [[{"node": "Format Calendar Created", "type": "main", "index": 0}]]
+      "main": [
+        [
+          {
+            "node": "Format Calendar Created",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
     },
     "Format Calendar Created": {
-      "main": [[{"node": "Respond to Webhook", "type": "main", "index": 0}]]
+      "main": [
+        [
+          {
+            "node": "Respond to Webhook",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
     },
     "Get Events For Update": {
-      "main": [[{"node": "Match Event To Update", "type": "main", "index": 0}]]
+      "main": [
+        [
+          {
+            "node": "Match Event To Update",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
     },
     "Match Event To Update": {
-      "main": [[{"node": "Google Calendar Update Event", "type": "main", "index": 0}]]
+      "main": [
+        [
+          {
+            "node": "Google Calendar Update Event",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
     },
     "Google Calendar Update Event": {
-      "main": [[{"node": "Format Calendar Updated", "type": "main", "index": 0}]]
+      "main": [
+        [
+          {
+            "node": "Format Calendar Updated",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
     },
     "Format Calendar Updated": {
-      "main": [[{"node": "Respond to Webhook", "type": "main", "index": 0}]]
+      "main": [
+        [
+          {
+            "node": "Respond to Webhook",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
     },
     "Call Ollama + URL Reader": {
-      "main": [[{"node": "Respond to Webhook", "type": "main", "index": 0}]]
+      "main": [
+        [
+          {
+            "node": "Respond to Webhook",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
     }
   },
   "active": true,
