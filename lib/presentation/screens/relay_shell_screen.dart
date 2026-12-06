@@ -117,17 +117,26 @@ class _RelayShellScreenState extends ConsumerState<RelayShellScreen> {
         title: Row(
           children: [
             Container(
-              width: 24,
-              height: 24,
+              width: 26,
+              height: 26,
+              padding: const EdgeInsets.all(1),
               decoration: BoxDecoration(
-                color: AppColors.accentSoft,
-                borderRadius: BorderRadius.circular(6),
-                border: Border.all(color: AppColors.accent.withValues(alpha: 0.5)),
+                borderRadius: BorderRadius.circular(7),
+                gradient: LinearGradient(
+                  begin: Alignment.topLeft,
+                  end: Alignment.bottomRight,
+                  colors: [
+                    AppColors.accent.withValues(alpha: 0.65),
+                    AppColors.border,
+                  ],
+                ),
               ),
-              child: const Icon(
-                Icons.terminal_rounded,
-                size: 15,
-                color: AppColors.accent,
+              child: ClipRRect(
+                borderRadius: BorderRadius.circular(6),
+                child: Image.asset(
+                  'assets/images/relay_logo.png',
+                  fit: BoxFit.cover,
+                ),
               ),
             ),
             const SizedBox(width: 10),
