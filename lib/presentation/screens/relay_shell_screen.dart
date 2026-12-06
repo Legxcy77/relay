@@ -233,11 +233,25 @@ class _CommandChatTab extends ConsumerStatefulWidget {
 
 class _CommandChatTabState extends ConsumerState<_CommandChatTab> {
   final TextEditingController _inputController = TextEditingController();
+  final ScrollController _scrollController = ScrollController();
+  int _lastMessageCount = 0;
 
   @override
   void dispose() {
     _inputController.dispose();
+    _scrollController.dispose();
     super.dispose();
+  }
+
+  void _scrollToBottom() {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || !_scrollController.hasClients) return;
+      _scrollController.animateTo(
+        _scrollController.position.maxScrollExtent,
+        duration: const Duration(milliseconds: 180),
+        curve: Curves.easeOutCubic,
+      );
+    });
   }
 
   void _send() {
@@ -262,6 +276,11 @@ class _CommandChatTabState extends ConsumerState<_CommandChatTab> {
 
     final messages =
         allMessages.where((m) => m.channelId == activeChannel).toList();
+
+    if (messages.length != _lastMessageCount) {
+      _lastMessageCount = messages.length;
+      _scrollToBottom();
+    }
 
     return Column(
       children: [
@@ -318,6 +337,7 @@ class _CommandChatTabState extends ConsumerState<_CommandChatTab> {
                   ),
                 )
               : ListView.separated(
+                  controller: _scrollController,
                   padding: const EdgeInsets.fromLTRB(16, 16, 16, 16),
                   itemCount: messages.length,
                   separatorBuilder: (_, __) => const SizedBox(height: 12),
@@ -509,12 +529,7 @@ class _RelayMessageRow extends StatelessWidget {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text(
-                message.text,
-                style: AppTypography.bodyMedium.copyWith(
-                  color: AppColors.inkPrimary,
-                ),
-              ),
+              _MarkdownRichText(text: message.text),
               if (onConvertToTask != null) ...[
                 const SizedBox(height: 8),
                 Align(
@@ -542,6 +557,51 @@ class _RelayMessageRow extends StatelessWidget {
           ),
         ),
       ],
+    );
+  }
+}
+
+class _MarkdownRichText extends StatelessWidget {
+  const _MarkdownRichText({required this.text});
+
+  final String text;
+
+  @override
+  Widget build(BuildContext context) {
+    final baseStyle = AppTypography.bodyMedium.copyWith(
+      color: AppColors.inkPrimary,
+    );
+    final boldStyle = baseStyle.copyWith(
+      fontWeight: FontWeight.w700,
+      color: Colors.white,
+    );
+    final codeStyle = AppTypography.labelMono.copyWith(
+      fontSize: 12.5,
+      color: AppColors.accent,
+      backgroundColor: AppColors.surfaceSubtle,
+    );
+
+    final pattern = RegExp(r'\*\*(.+?)\*\*|`([^`]+)`');
+    final spans = <InlineSpan>[];
+    int cursor = 0;
+
+    for (final match in pattern.allMatches(text)) {
+      if (match.start > cursor) {
+        spans.add(TextSpan(text: text.substring(cursor, match.start)));
+      }
+      if (match.group(1) != null) {
+        spans.add(TextSpan(text: match.group(1), style: boldStyle));
+      } else if (match.group(2) != null) {
+        spans.add(TextSpan(text: ' ${match.group(2)} ', style: codeStyle));
+      }
+      cursor = match.end;
+    }
+    if (cursor < text.length) {
+      spans.add(TextSpan(text: text.substring(cursor)));
+    }
+
+    return SelectableText.rich(
+      TextSpan(style: baseStyle, children: spans),
     );
   }
 }
@@ -729,6 +789,27 @@ class _ConnectionsTabState extends ConsumerState<_ConnectionsTab> {
         const SizedBox(height: 16),
         const Text('n8n Webhook URL', style: AppTypography.titleMedium),
         const SizedBox(height: 8),
+        Wrap(
+          spacing: 8,
+          runSpacing: 8,
+          children: [
+            _SlashChip(
+              label: 'USB (127.0.0.1)',
+              onTap: () => setState(() {
+                _urlController.text =
+                    'http://127.0.0.1:5678/webhook/command-chat';
+              }),
+            ),
+            _SlashChip(
+              label: 'Tailscale (100.123.67.55)',
+              onTap: () => setState(() {
+                _urlController.text =
+                    'http://100.123.67.55:5678/webhook/command-chat';
+              }),
+            ),
+          ],
+        ),
+        const SizedBox(height: 10),
         TextField(
           controller: _urlController,
           style: AppTypography.bodyMedium.copyWith(color: AppColors.inkPrimary),

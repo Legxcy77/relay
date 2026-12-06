@@ -18,6 +18,7 @@ class N8nRelayService {
     required String message,
     required String model,
     required String channelId,
+    List<Map<String, String>> history = const [],
   }) async {
     final uri = Uri.parse(webhookUrl.trim());
     final response = await _client
@@ -28,6 +29,7 @@ class N8nRelayService {
             'message': message,
             'model': model,
             'channelId': channelId,
+            'history': history,
           }),
         )
         .timeout(const Duration(seconds: 60));

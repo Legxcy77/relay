@@ -177,7 +177,21 @@ class RelayMessagesNotifier extends StateNotifier<List<RelayMessage>> {
       }
     }
 
-    // Forward to n8n Webhook + Ollama
+    // Forward recent channel history + message to n8n Webhook + Ollama
+    final recentHistory = state
+        .where((m) =>
+            m.channelId == channelId &&
+            m.id != userMsg.id &&
+            m.sender != RelaySender.system)
+        .toList();
+    final trimmedHistory = recentHistory
+        .skip(recentHistory.length > 8 ? recentHistory.length - 8 : 0)
+        .map((m) => {
+              'role': m.sender == RelaySender.user ? 'user' : 'assistant',
+              'content': m.text,
+            })
+        .toList();
+
     final settings = _ref.read(relaySettingsProvider);
     _ref.read(isSendingCommandProvider.notifier).state = true;
     try {
@@ -186,6 +200,7 @@ class RelayMessagesNotifier extends StateNotifier<List<RelayMessage>> {
         message: text,
         model: settings.ollamaModel,
         channelId: channelId,
+        history: trimmedHistory,
       );
       final replyMsg = RelayMessage(
         id: 'ai-${DateTime.now().microsecondsSinceEpoch}',
