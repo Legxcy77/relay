@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/theme/app_typography.dart';
@@ -345,9 +346,8 @@ class _CommandChatTabState extends ConsumerState<_CommandChatTab> {
                     final msg = messages[index];
                     return _RelayMessageRow(
                       message: msg,
-                      onConvertToTask: msg.sender == RelaySender.system
-                          ? null
-                          : () {
+                      onConvertToTask: msg.sender == RelaySender.assistant
+                          ? () {
                               ref
                                   .read(relayTasksProvider.notifier)
                                   .addTask(msg.text, channelId: activeChannel);
@@ -357,20 +357,43 @@ class _CommandChatTabState extends ConsumerState<_CommandChatTab> {
                                   duration: Duration(seconds: 1),
                                 ),
                               );
-                            },
+                            }
+                          : null,
                     );
                   },
                 ),
         ),
 
         if (isSending)
-          const LinearProgressIndicator(
-            minHeight: 2,
-            color: AppColors.accent,
-            backgroundColor: AppColors.surfaceElevated,
+          Container(
+            width: double.infinity,
+            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 7),
+            decoration: const BoxDecoration(
+              color: AppColors.surface,
+              border: Border(top: BorderSide(color: AppColors.borderSubtle)),
+            ),
+            child: Row(
+              children: [
+                const SizedBox(
+                  width: 12,
+                  height: 12,
+                  child: CircularProgressIndicator(
+                    strokeWidth: 1.6,
+                    color: AppColors.accent,
+                  ),
+                ),
+                const SizedBox(width: 8),
+                Text(
+                  'Relay AI กำลังประมวลผล...',
+                  style: AppTypography.labelMono.copyWith(
+                    color: AppColors.inkSecondary,
+                  ),
+                ),
+              ],
+            ),
           ),
 
-        // Bottom Slash Command Composer
+        // Bottom Slash Command Composer (Linear 1px hairline gradient frame)
         Container(
           padding: const EdgeInsets.fromLTRB(14, 10, 14, 14),
           decoration: const BoxDecoration(
@@ -380,69 +403,100 @@ class _CommandChatTabState extends ConsumerState<_CommandChatTab> {
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              Row(
-                children: [
-                  _SlashChip(
-                    label: '/cal',
-                    onTap: () => _insertPrefix('/cal '),
-                  ),
-                  const SizedBox(width: 6),
-                  _SlashChip(
-                    label: '/task',
-                    onTap: () => _insertPrefix('/task '),
-                  ),
-                  const SizedBox(width: 6),
-                  _SlashChip(
-                    label: '/note',
-                    onTap: () => _insertPrefix('/note '),
-                  ),
-                  const SizedBox(width: 6),
-                  _SlashChip(
-                    label: '/notes',
-                    onTap: () => ref
-                        .read(relayMessagesProvider.notifier)
-                        .sendMessage('/notes'),
-                  ),
-                ],
+              SizedBox(
+                height: 28,
+                child: ListView(
+                  scrollDirection: Axis.horizontal,
+                  children: [
+                    _SlashChip(
+                      label: '/cal',
+                      onTap: () => _insertPrefix('/cal '),
+                    ),
+                    const SizedBox(width: 6),
+                    _SlashChip(
+                      label: '/task',
+                      onTap: () => _insertPrefix('/task '),
+                    ),
+                    const SizedBox(width: 6),
+                    _SlashChip(
+                      label: '/note',
+                      onTap: () => _insertPrefix('/note '),
+                    ),
+                    const SizedBox(width: 6),
+                    _SlashChip(
+                      label: '/notes',
+                      onTap: () => ref
+                          .read(relayMessagesProvider.notifier)
+                          .sendMessage('/notes'),
+                    ),
+                    const SizedBox(width: 6),
+                    _SlashChip(
+                      label: '/delnote',
+                      onTap: () => _insertPrefix('/delnote '),
+                    ),
+                  ],
+                ),
               ),
               const SizedBox(height: 8),
               Container(
-                padding: const EdgeInsets.fromLTRB(12, 4, 6, 4),
+                padding: const EdgeInsets.all(1),
                 decoration: BoxDecoration(
-                  color: AppColors.surfaceElevated,
-                  borderRadius: BorderRadius.circular(10),
-                  border: Border.all(color: AppColors.border),
-                ),
-                child: Row(
-                  children: [
-                    Expanded(
-                      child: TextField(
-                        controller: _inputController,
-                        style: AppTypography.bodyMedium.copyWith(
-                          color: AppColors.inkPrimary,
-                        ),
-                        decoration: const InputDecoration(
-                          hintText: 'พิมพ์คำสั่ง หรือถาม AI...',
-                          hintStyle: AppTypography.bodySmall,
-                          border: InputBorder.none,
-                          isDense: true,
-                        ),
-                        onSubmitted: (_) => _send(),
-                      ),
-                    ),
-                    IconButton(
-                      onPressed: isSending ? null : _send,
-                      style: IconButton.styleFrom(
-                        backgroundColor: AppColors.accent,
-                        foregroundColor: Colors.white,
-                        minimumSize: const Size(36, 36),
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(8),
-                        ),
-                      ),
-                      icon: const Icon(Icons.arrow_upward_rounded, size: 18),
+                  borderRadius: BorderRadius.circular(11),
+                  gradient: LinearGradient(
+                    begin: Alignment.topLeft,
+                    end: Alignment.bottomRight,
+                    colors: [
+                      AppColors.accent.withValues(alpha: 0.48),
+                      AppColors.border,
+                      AppColors.accent.withValues(alpha: 0.16),
+                    ],
+                  ),
+                  boxShadow: [
+                    BoxShadow(
+                      color: AppColors.accent.withValues(alpha: 0.10),
+                      blurRadius: 16,
+                      spreadRadius: -4,
+                      offset: const Offset(0, 4),
                     ),
                   ],
+                ),
+                child: Container(
+                  padding: const EdgeInsets.fromLTRB(12, 4, 6, 4),
+                  decoration: BoxDecoration(
+                    color: AppColors.surfaceElevated,
+                    borderRadius: BorderRadius.circular(10),
+                  ),
+                  child: Row(
+                    children: [
+                      Expanded(
+                        child: TextField(
+                          controller: _inputController,
+                          style: AppTypography.bodyMedium.copyWith(
+                            color: AppColors.inkPrimary,
+                          ),
+                          decoration: const InputDecoration(
+                            hintText: 'พิมพ์คำสั่ง หรือถาม AI...',
+                            hintStyle: AppTypography.bodySmall,
+                            border: InputBorder.none,
+                            isDense: true,
+                          ),
+                          onSubmitted: (_) => _send(),
+                        ),
+                      ),
+                      IconButton(
+                        onPressed: isSending ? null : _send,
+                        style: IconButton.styleFrom(
+                          backgroundColor: AppColors.accent,
+                          foregroundColor: Colors.white,
+                          minimumSize: const Size(36, 36),
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(8),
+                          ),
+                        ),
+                        icon: const Icon(Icons.arrow_upward_rounded, size: 18),
+                      ),
+                    ],
+                  ),
                 ),
               ),
             ],
@@ -470,98 +524,278 @@ class _RelayMessageRow extends StatelessWidget {
         '${message.createdAt.hour.toString().padLeft(2, '0')}:${message.createdAt.minute.toString().padLeft(2, '0')}';
 
     return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
+      crossAxisAlignment:
+          isUser ? CrossAxisAlignment.end : CrossAxisAlignment.start,
       children: [
-        Row(
-          children: [
-            Container(
-              width: 22,
-              height: 22,
-              alignment: Alignment.center,
-              decoration: BoxDecoration(
-                color: isUser
-                    ? AppColors.surfaceSubtle
-                    : (isSystem
-                        ? AppColors.statusDoneBg
-                        : AppColors.accentSoft),
-                borderRadius: BorderRadius.circular(5),
-                border: Border.all(color: AppColors.border),
-              ),
-              child: isUser
-                  ? Text('P', style: AppTypography.labelMono)
-                  : Icon(
-                      isSystem ? Icons.check_rounded : Icons.auto_awesome,
-                      size: 13,
-                      color:
-                          isSystem ? AppColors.statusDone : AppColors.accent,
+        Padding(
+          padding: EdgeInsets.only(
+            left: isUser ? 44 : 0,
+            right: isUser ? 0 : 8,
+          ),
+          child: Row(
+            children: [
+              if (!isUser) ...[
+                Container(
+                  width: 22,
+                  height: 22,
+                  alignment: Alignment.center,
+                  decoration: BoxDecoration(
+                    gradient: LinearGradient(
+                      begin: Alignment.topLeft,
+                      end: Alignment.bottomRight,
+                      colors: isSystem
+                          ? [
+                              AppColors.statusDone.withValues(alpha: 0.25),
+                              AppColors.surfaceElevated,
+                            ]
+                          : [
+                              AppColors.accent.withValues(alpha: 0.35),
+                              AppColors.surfaceElevated,
+                            ],
                     ),
-            ),
-            const SizedBox(width: 8),
-            Text(
-              isUser ? 'คุณ' : (isSystem ? 'ระบบ' : 'Relay AI'),
-              style: AppTypography.titleMedium.copyWith(fontSize: 13),
-            ),
-            if (message.actionTag != null) ...[
-              const SizedBox(width: 8),
-              Container(
-                padding:
-                    const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-                decoration: BoxDecoration(
-                  color: AppColors.surfaceElevated,
-                  borderRadius: BorderRadius.circular(4),
-                  border: Border.all(color: AppColors.border),
+                    borderRadius: BorderRadius.circular(6),
+                    border: Border.all(
+                      color: isSystem
+                          ? AppColors.statusDone.withValues(alpha: 0.45)
+                          : AppColors.accent.withValues(alpha: 0.45),
+                      width: 0.8,
+                    ),
+                  ),
+                  child: Icon(
+                    isSystem ? Icons.check_rounded : Icons.auto_awesome,
+                    size: 13,
+                    color: isSystem ? AppColors.statusDone : AppColors.accent,
+                  ),
                 ),
-                child: Text(
-                  message.actionTag!,
-                  style: AppTypography.labelMono.copyWith(fontSize: 10),
+                const SizedBox(width: 8),
+              ],
+              Text(
+                isUser ? 'คุณ' : (isSystem ? 'ระบบ' : 'Relay AI'),
+                style: AppTypography.titleMedium.copyWith(
+                  fontSize: 12.5,
+                  color: isUser ? AppColors.inkSecondary : AppColors.inkPrimary,
                 ),
               ),
+              if (message.actionTag != null) ...[
+                const SizedBox(width: 8),
+                _ActionBadge(tag: message.actionTag!),
+              ],
+              const Spacer(),
+              Text(timeStr, style: AppTypography.labelMono),
             ],
-            const Spacer(),
-            Text(timeStr, style: AppTypography.labelMono),
-          ],
+          ),
         ),
         const SizedBox(height: 6),
         Container(
           width: double.infinity,
-          margin: const EdgeInsets.only(left: 30),
-          padding: const EdgeInsets.all(12),
-          decoration: BoxDecoration(
-            color: isUser ? AppColors.surface : AppColors.surfaceElevated,
-            borderRadius: BorderRadius.circular(8),
-            border: Border.all(color: AppColors.borderSubtle),
+          margin: EdgeInsets.only(
+            left: isUser ? 44 : 26,
+            right: isUser ? 0 : 8,
           ),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              _MarkdownRichText(text: message.text),
-              if (onConvertToTask != null) ...[
-                const SizedBox(height: 8),
-                Align(
-                  alignment: Alignment.centerRight,
-                  child: InkWell(
-                    onTap: onConvertToTask,
-                    borderRadius: BorderRadius.circular(5),
-                    child: Container(
-                      padding: const EdgeInsets.symmetric(
-                          horizontal: 8, vertical: 4),
-                      decoration: BoxDecoration(
-                        color: AppColors.surfaceSubtle,
-                        borderRadius: BorderRadius.circular(5),
-                        border: Border.all(color: AppColors.border),
-                      ),
-                      child: const Text(
-                        '+ แปลงเป็น Task',
-                        style: AppTypography.labelMono,
-                      ),
+          padding: const EdgeInsets.all(1),
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(11),
+            gradient: LinearGradient(
+              begin: Alignment.topLeft,
+              end: Alignment.bottomRight,
+              colors: isUser
+                  ? [
+                      const Color(0xFF4B4E5C).withValues(alpha: 0.65),
+                      AppColors.borderSubtle,
+                      const Color(0xFF2B2D36).withValues(alpha: 0.35),
+                    ]
+                  : isSystem
+                      ? [
+                          AppColors.statusDone.withValues(alpha: 0.48),
+                          AppColors.borderSubtle,
+                          AppColors.statusDone.withValues(alpha: 0.14),
+                        ]
+                      : [
+                          const Color(0xFF838DF0).withValues(alpha: 0.55),
+                          const Color(0xFF2D2F3A),
+                          AppColors.accent.withValues(alpha: 0.22),
+                        ],
+            ),
+            boxShadow: isUser
+                ? null
+                : [
+                    BoxShadow(
+                      color: (isSystem ? AppColors.statusDone : AppColors.accent)
+                          .withValues(alpha: 0.09),
+                      blurRadius: 18,
+                      spreadRadius: -5,
+                      offset: const Offset(0, 6),
                     ),
+                  ],
+          ),
+          child: Container(
+            padding: const EdgeInsets.fromLTRB(13, 11, 13, 11),
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(10),
+              gradient: LinearGradient(
+                begin: Alignment.topCenter,
+                end: Alignment.bottomCenter,
+                colors: isUser
+                    ? const [Color(0xFF131418), Color(0xFF0E0F12)]
+                    : const [Color(0xFF17181E), Color(0xFF111216)],
+              ),
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                _MarkdownRichText(text: message.text),
+                if (!isUser && !isSystem) ...[
+                  const SizedBox(height: 10),
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.end,
+                    children: [
+                      InkWell(
+                        onTap: () {
+                          Clipboard.setData(ClipboardData(text: message.text));
+                          ScaffoldMessenger.of(context).showSnackBar(
+                            const SnackBar(
+                              content: Text('คัดลอกข้อความแล้ว'),
+                              duration: Duration(seconds: 1),
+                            ),
+                          );
+                        },
+                        borderRadius: BorderRadius.circular(5),
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(
+                              horizontal: 7, vertical: 4),
+                          decoration: BoxDecoration(
+                            color: AppColors.surfaceSubtle.withValues(alpha: 0.7),
+                            borderRadius: BorderRadius.circular(5),
+                            border: Border.all(
+                              color: AppColors.borderSubtle,
+                              width: 0.8,
+                            ),
+                          ),
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              const Icon(Icons.copy_rounded,
+                                  size: 11, color: AppColors.inkMuted),
+                              const SizedBox(width: 4),
+                              Text(
+                                'คัดลอก',
+                                style: AppTypography.labelMono
+                                    .copyWith(fontSize: 10),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                      if (onConvertToTask != null) ...[
+                        const SizedBox(width: 6),
+                        InkWell(
+                          onTap: onConvertToTask,
+                          borderRadius: BorderRadius.circular(5),
+                          child: Container(
+                            padding: const EdgeInsets.symmetric(
+                                horizontal: 8, vertical: 4),
+                            decoration: BoxDecoration(
+                              color: AppColors.accentSoft,
+                              borderRadius: BorderRadius.circular(5),
+                              border: Border.all(
+                                color: AppColors.accent.withValues(alpha: 0.4),
+                                width: 0.8,
+                              ),
+                            ),
+                            child: Text(
+                              '+ แปลงเป็น Task',
+                              style: AppTypography.labelMono.copyWith(
+                                fontSize: 10,
+                                color: AppColors.inkPrimary,
+                              ),
+                            ),
+                          ),
+                        ),
+                      ],
+                    ],
                   ),
-                ),
+                ],
               ],
-            ],
+            ),
           ),
         ),
       ],
+    );
+  }
+}
+
+class _ActionBadge extends StatelessWidget {
+  const _ActionBadge({required this.tag});
+
+  final String tag;
+
+  @override
+  Widget build(BuildContext context) {
+    final (String label, Color tint, IconData icon) = switch (tag) {
+      'google_calendar' => (
+          'ปฏิทิน',
+          AppColors.accent,
+          Icons.calendar_today_rounded,
+        ),
+      'google_calendar_created' => (
+          'เพิ่มนัดแล้ว',
+          AppColors.statusDone,
+          Icons.event_available_rounded,
+        ),
+      'google_calendar_updated' => (
+          'แก้นัดแล้ว',
+          const Color(0xFF818CF8),
+          Icons.edit_calendar_rounded,
+        ),
+      'google_calendar_deleted' => (
+          'ลบนัดแล้ว',
+          AppColors.statusAlert,
+          Icons.event_busy_rounded,
+        ),
+      'google_calendar_not_found' => (
+          'ไม่พบนัด',
+          AppColors.statusProgress,
+          Icons.search_off_rounded,
+        ),
+      'saved_note' || 'list_notes' || 'deleted_note' => (
+          'โน้ต',
+          const Color(0xFF38BDF8),
+          Icons.sticky_note_2_outlined,
+        ),
+      'unauthorized' => (
+          'Token ผิด',
+          AppColors.statusAlert,
+          Icons.lock_outline_rounded,
+        ),
+      'error' => (
+          'ขัดข้อง',
+          AppColors.statusAlert,
+          Icons.error_outline_rounded,
+        ),
+      _ => (tag, AppColors.inkMuted, Icons.auto_awesome),
+    };
+
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+      decoration: BoxDecoration(
+        color: tint.withValues(alpha: 0.14),
+        borderRadius: BorderRadius.circular(5),
+        border: Border.all(color: tint.withValues(alpha: 0.38), width: 0.8),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(icon, size: 10, color: tint),
+          const SizedBox(width: 4),
+          Text(
+            label,
+            style: AppTypography.labelMono.copyWith(
+              fontSize: 10,
+              color: tint,
+            ),
+          ),
+        ],
+      ),
     );
   }
 }
